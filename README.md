@@ -74,6 +74,18 @@ GitHub Actions 只为稳定语义版本标签发布
 `ghcr.io/bruceblink/keystone-phoenix`。镜像使用不带 `v` 的 `X.Y.Z` 标签，例如
 `1.0.0`，不创建分支、提交、`latest` 或带 `v` 的别名。工作流会校验 Git 标签，构建并签名镜像，生成 SBOM 和 provenance，执行远端 smoke，并创建 GitHub Release。BuildKit 层使用 GitHub Actions 缓存。
 
+## Fly.io 自动部署
+
+`.github/workflows/deploy-fly.yml` 会在 `main` 分支的 `Test` 工作流成功后，使用通过测试的提交部署到 Fly.io。部署读取仓库中的 `fly.toml`，使用远程构建器和单台 `shared-cpu-1x` 机器。
+
+启用工作流前，在 Fly.io 创建只允许部署 `keystone-phoenix` 的 token，并把完整 token 保存为 GitHub 仓库 Secret `FLY_API_TOKEN`。token 只保存于 GitHub Secret，不写入仓库或工作流日志：
+
+```bash
+fly tokens create deploy -a keystone-phoenix
+```
+
+工作流不会为 Pull Request 自动部署。修改 `main` 后，先完成测试，再由部署工作流更新线上应用。
+
 The release reads `DATABASE_URL`, `SECRET_KEY_BASE`, `JWT_PRIVATE_KEY`, and
 `PHX_HOST` at runtime. Use `/api/v1/health` for liveness; rebuildable cache
 data is kept in the local ETS store.
