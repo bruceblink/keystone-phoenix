@@ -31,7 +31,6 @@ swap_size_mb = 512
   JOB_TASK_MAX_CHILDREN = "4"
   JOB_EXECUTION_TIMEOUT_MS = "30000"
   FILE_BASE_DIR = "/var/lib/keystone/resources"
-  DATABASE_SSL_VERIFY_NONE = "true"
 
 [http_service]
   internal_port = 4000

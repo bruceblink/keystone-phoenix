@@ -91,21 +91,20 @@ if config_env() == :prod do
         raise "DATABASE_SSL must be true or false, got #{inspect(value)}"
     end
 
-  # Neon 区域端点使用通配符证书。OTP 29 的主机名检查不接受该证书时，仍保留 TLS 加密并允许显式关闭主机名核验。
-  database_ssl_verify_none = parse_boolean_env.("DATABASE_SSL_VERIFY_NONE", false)
-
   database_ssl_opts =
     if database_ssl do
-      if database_ssl_verify_none do
-        [verify: :verify_none]
-      else
-        case System.get_env("DATABASE_SSL_CA") do
-          ca_file when is_binary(ca_file) and ca_file != "" ->
-            [verify: :verify_peer, cacertfile: ca_file]
+      hostname_check = [match_fun: :public_key.pkix_verify_hostname_match_fun(:https)]
 
-          _ ->
-            [verify: :verify_peer, cacerts: :public_key.cacerts_get()]
-        end
+      case System.get_env("DATABASE_SSL_CA") do
+        ca_file when is_binary(ca_file) and ca_file != "" ->
+          [verify: :verify_peer, cacertfile: ca_file, customize_hostname_check: hostname_check]
+
+        _ ->
+          [
+            verify: :verify_peer,
+            cacerts: :public_key.cacerts_get(),
+            customize_hostname_check: hostname_check
+          ]
       end
     else
       []
