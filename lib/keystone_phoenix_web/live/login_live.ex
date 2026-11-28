@@ -28,6 +28,8 @@ defmodule KeystonePhoenixWeb.LoginLive do
   alias KeystonePhoenixWeb.Live.LoginEvents
   alias KeystonePhoenixWeb.Live.LoginPanelNavigation
 
+  @app_version Application.spec(:keystone_phoenix, :vsn) |> to_string()
+
   @impl true
   def mount(_params, _session, socket) do
     remote_ip = connect_remote_ip(socket)
@@ -371,6 +373,8 @@ defmodule KeystonePhoenixWeb.LoginLive do
     :ok
   end
 
+  defp app_version, do: @app_version
+
   defp liveview_ip(socket) do
     Map.get(socket.assigns, :remote_ip)
   end
@@ -424,11 +428,13 @@ defmodule KeystonePhoenixWeb.LoginLive do
                     <button :if={@panel_access["configs"]} type="button" class={if @active_panel == "configs", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "configs", do: "page"} phx-value-panel="configs"><span class="nav-icon" aria-hidden="true"><.nav_icon name="settings" /></span><span>系统配置</span></button>
                     <button :if={@panel_access["dicts"]} type="button" class={if @active_panel == "dicts", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "dicts", do: "page"} phx-value-panel="dicts"><span class="nav-icon" aria-hidden="true"><.nav_icon name="book-open" /></span><span>字典管理</span></button>
                     <button :if={@panel_access["notices"]} type="button" class={if @active_panel == "notices", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "notices", do: "page"} phx-value-panel="notices"><span class="nav-icon" aria-hidden="true"><.nav_icon name="megaphone" /></span><span>通知公告</span></button>
+                    <span class="nav-section-title nav-label nav-label-spaced">账号</span>
+                    <button :if={@panel_access["profile"]} type="button" class={if @active_panel == "profile", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "profile", do: "page"} phx-value-panel="profile"><span class="nav-icon" aria-hidden="true"><.nav_icon name="user-cog" /></span><span>个人资料与密码</span></button>
                   </nav>
                 <% else %>
                   <nav class="primary-nav" aria-label="个人模块"></nav>
                 <% end %>
-                <div class="sidebar-foot"><div class="status-dot"><span></span> API 正常</div><span class="sidebar-version">v0.1.0 · dev</span></div>
+                <div class="sidebar-foot"><div class="status-dot"><span></span> API 正常</div><span class="sidebar-version">v<%= app_version() %> · Phoenix</span></div>
               </aside>
               <button :if={@sidebar_open} type="button" class="sidebar-scrim" phx-click="toggle-sidebar" aria-label="关闭导航"></button>
               <div class="shell-content">

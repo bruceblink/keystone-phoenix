@@ -324,7 +324,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Operations do
             <article class="card metric-card metric-card-indigo">
               <div class="metric-head"><span class="metric-icon" aria-hidden="true">▦</span><span>主机内存</span></div>
               <strong class="metric-value"><%= monitor_value_label(monitor_percent(get_in(@monitor_server_info, ["memoryInfo", "usage"]))) %></strong>
-              <div class="metric-detail"><span>Java 堆已使用</span><span class="metric-progress-label"><%= monitor_value_label(monitor_percent(get_in(@monitor_server_info, ["memoryInfo", "usage"]))) %></span></div>
+              <div class="metric-detail"><span>主机内存使用率</span><span class="metric-progress-label"><%= monitor_value_label(monitor_percent(get_in(@monitor_server_info, ["memoryInfo", "usage"]))) %></span></div>
               <div class="progress-track"><span style={"width: #{monitor_value_width(get_in(@monitor_server_info, ["memoryInfo", "usage"]))}%"}></span></div>
             </article>
             <article class="card metric-card metric-card-amber">
@@ -373,7 +373,9 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Operations do
             </div>
           </section>
           <section class="card beam-card">
-            <header class="card-header"><div><h2>运行时指标</h2><p>系统 API 当前可用指标</p></div></header>
+            <header class="card-header"><div><h2>BEAM 运行时指标</h2><p>Phoenix 当前运行环境</p></div></header>
+            <div class="beam-stat"><span>运行时</span><strong><%= get_in(@monitor_server_info, ["jvmInfo", "name"]) || "BEAM/OTP" %></strong></div>
+            <div class="beam-stat"><span>Elixir</span><strong><%= get_in(@monitor_server_info, ["jvmInfo", "version"]) || "—" %></strong></div>
             <div class="beam-stat"><span>BEAM 内存使用率</span><strong><%= monitor_value_label(monitor_percent(get_in(@monitor_server_info, ["jvmInfo", "usage"]))) %></strong></div>
             <div class="beam-stat"><span>Reductions</span><strong>—</strong></div>
             <div class="beam-stat"><span>网络流量</span><strong>—</strong></div>
