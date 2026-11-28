@@ -15,9 +15,7 @@ defmodule KeystonePhoenixWeb.Telemetry do
   def init(_arg) do
     children =
       [
-        # Telemetry poller will execute the given period measurements
-        # every 10_000ms. Learn more here: https://telemetry-metrics.hexdocs.pm
-        {:telemetry_poller, measurements: periodic_measurements(), period: telemetry_period()},
+        telemetry_poller_child(),
         console_reporter_child()
       ]
       |> List.flatten()
@@ -160,6 +158,15 @@ defmodule KeystonePhoenixWeb.Telemetry do
       {__MODULE__, :measure_runtime, []},
       {__MODULE__, :measure_repo_pool, []}
     ]
+  end
+
+  # 测试环境使用 SQL sandbox。关闭周期性数据库采样，避免后台进程在测试 owner 退出后继续读取数据库。
+  defp telemetry_poller_child do
+    if Application.get_env(:keystone_phoenix, :telemetry_poller_enabled, true) do
+      {:telemetry_poller, measurements: periodic_measurements(), period: telemetry_period()}
+    else
+      []
+    end
   end
 
   # 报告组件默认关闭，只在明确配置后输出指标，避免生产环境产生高频日志。

@@ -17,6 +17,7 @@ config :keystone_phoenix, KeystonePhoenix.Repo,
 
 config :keystone_phoenix,
   job_scheduler_enabled: false,
+  telemetry_poller_enabled: false,
   # 测试进程使用 SQL sandbox；延后后台清理，避免独立 GenServer 在测试 owner 退出后访问数据库。
   auth_session_cleanup_interval_ms: 3_600_000,
   mfa_challenge_cleanup_interval_ms: 3_600_000,
