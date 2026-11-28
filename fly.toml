@@ -17,7 +17,8 @@ swap_size_mb = 512
   strategy = "immediate"
 
 [env]
-  PHX_HOST = "keystone-phoenix.fly.dev"
+  PHX_HOST = "dash.likanug.top"
+  PHX_ALLOWED_HOSTS = "dash.likanug.top"
   PORT = "4000"
   PHX_FORCE_SSL = "false"
   PHX_ALLOW_INSECURE_HTTP = "true"

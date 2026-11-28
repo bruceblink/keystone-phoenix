@@ -247,6 +247,16 @@ if config_env() == :prod do
     System.get_env("PHX_HOST") ||
       raise "environment variable PHX_HOST is missing"
 
+  allowed_hosts =
+    System.get_env("PHX_ALLOWED_HOSTS", host)
+    |> String.split(",", trim: true)
+    |> Enum.map(&String.downcase(String.trim(&1)))
+    |> Enum.uniq()
+
+  if allowed_hosts == [] do
+    raise "PHX_ALLOWED_HOSTS must contain at least one host in production"
+  end
+
   force_ssl = parse_boolean_env.("PHX_FORCE_SSL", true)
   allow_insecure_http = parse_boolean_env.("PHX_ALLOW_INSECURE_HTTP", false)
 
@@ -339,6 +349,7 @@ if config_env() == :prod do
   config :keystone_phoenix,
     cors_allowed_origins: cors_allowed_origins,
     trusted_proxy_cidrs: trusted_proxy_cidrs,
+    allowed_hosts: allowed_hosts,
     force_ssl_enabled: force_ssl
 
   config :keystone_phoenix, KeystonePhoenixWeb.Endpoint,

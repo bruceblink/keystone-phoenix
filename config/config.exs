@@ -43,6 +43,7 @@ config :keystone_phoenix,
   mfa_step_up_issue_window_seconds: 60,
   cors_allowed_origins: [],
   trusted_proxy_cidrs: [],
+  allowed_hosts: [],
   force_ssl_enabled: false,
   password_policy: %{
     min_length: 12,
