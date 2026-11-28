@@ -28,8 +28,6 @@ defmodule KeystonePhoenixWeb.LoginLive do
   alias KeystonePhoenixWeb.Live.LoginEvents
   alias KeystonePhoenixWeb.Live.LoginPanelNavigation
 
-  @app_version Application.spec(:keystone_phoenix, :vsn) |> to_string()
-
   @impl true
   def mount(_params, _session, socket) do
     remote_ip = connect_remote_ip(socket)
@@ -373,7 +371,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
     :ok
   end
 
-  defp app_version, do: @app_version
+  defp app_version, do: Application.spec(:keystone_phoenix, :vsn) |> to_string()
 
   defp liveview_ip(socket) do
     Map.get(socket.assigns, :remote_ip)

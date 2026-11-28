@@ -177,8 +177,9 @@ defmodule KeystonePhoenixWeb.AdminLiveIntegrationTest do
     render_click(view, "toggle-notifications")
     assert has_element?(view, ".notification-popover[aria-label='站内通知']")
     render_click(view, "close-notifications")
-    assert has_element?(view, "button[aria-label='打开个人资料'][phx-value-panel='profile']")
-    refute has_element?(view, "nav[aria-label='主导航'] button", "个人资料")
+    assert has_element?(view, "nav[aria-label='主导航'] button", "个人资料与密码")
+    render_click(view, "show-panel", %{"panel" => "profile"})
+    assert has_element?(view, "#profile-password-title", "修改密码")
     render_click(view, "show-panel", %{"panel" => "notices"})
     assert live_socket(view).assigns.active_panel == "notices"
     assert Log.list_login_logs(%{"username" => admin.username, "pageSize" => 10}).total >= 1
