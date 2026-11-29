@@ -1,5 +1,5 @@
 defmodule KeystonePhoenix.UploadTest do
-  use ExUnit.Case, async: false
+  use KeystonePhoenix.DataCase, async: false
 
   import Plug.Test
 
