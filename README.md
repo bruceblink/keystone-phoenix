@@ -80,7 +80,7 @@ GitHub Actions 只为稳定语义版本标签发布
 
 当前正式入口为 `https://dash.likanug.top`。生产配置通过 `PHX_HOST` 和 `PHX_ALLOWED_HOSTS` 限制入口主机名，Fly 默认的 `keystone-phoenix.fly.dev` 会返回 `404`。Cloudflare DNS 使用指向 Fly Anycast IPv6 的 AAAA 记录，应用不分配专用 IPv4。
 
-当前 Fly 运行配置使用新加坡单节点 `shared-cpu-1x`、512MB 内存和 5GB 加密卷。卷挂载到 `/var/lib/keystone/resources`，用于保存头像和普通上传文件。按当前 Fly 价格，连续运行的机器约 $3.32/月，5GB 卷约 $0.75/月，预计基础资源约 $4.07/月；快照前 10GB/月免收快照存储费。实际账单还会受到机器自动挂起、出口流量和其他账户资源影响。该配置适合单节点低成本运行，不提供跨节点文件复制。
+当前 Fly 运行配置使用新加坡单节点 `shared-cpu-1x`、512MB 内存和 5GB 加密卷。卷挂载到 `/var/lib/keystone/resources`，用于保存头像和普通上传文件。最小运行实例设为 1，确保定时任务调度器持续运行。按当前 Fly 价格，连续运行的机器约 $3.32/月，5GB 卷约 $0.75/月，预计基础资源约 $4.07/月；快照前 10GB/月免收快照存储费。实际账单还会受到出口流量和其他账户资源影响。该配置适合单节点低成本运行，不提供跨节点文件复制。
 
 Fly readiness check 使用 `/api/v1/health/ready`，会检查 PostgreSQL、ETS 和文件目录，并通过 `Host: dash.likanug.top` 发送请求。上传目录持久化检查可以使用 `fly volumes list --app keystone-phoenix` 和一次受控的 `fly machine restart` 完成。
 
