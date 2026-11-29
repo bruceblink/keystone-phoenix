@@ -29,7 +29,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
   alias KeystonePhoenixWeb.Live.LoginPanelNavigation
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(_params, session, socket) do
     remote_ip = connect_remote_ip(socket)
 
     socket =
@@ -46,13 +46,17 @@ defmodule KeystonePhoenixWeb.LoginLive do
         max_file_size: 50 * 1024 * 1024
       )
 
-    {:ok,
-     socket
-     |> LoginState.reset()
-     |> assign(remote_ip: remote_ip)
-     |> Authentication.refresh_captcha()
-     |> attach_hook(:authenticate_event, :handle_event, &Authentication.guard_event/3)
-     |> attach_hook(:authenticate_info, :handle_info, &Authentication.guard_info/2)}
+    socket =
+      socket
+      |> LoginState.reset()
+      |> assign(remote_ip: remote_ip)
+      |> Authentication.refresh_captcha()
+      |> attach_hook(:authenticate_event, :handle_event, &Authentication.guard_event/3)
+      |> attach_hook(:authenticate_info, :handle_info, &Authentication.guard_info/2)
+
+    if connected?(socket),
+      do: LoginEvents.restore_from_session(socket, session),
+      else: {:ok, socket}
   end
 
   @impl true
@@ -300,7 +304,12 @@ defmodule KeystonePhoenixWeb.LoginLive do
 
   def handle_event("logout", _params, socket) do
     Auth.logout(socket.assigns.refresh_token)
-    {:noreply, socket |> LoginState.reset() |> Authentication.refresh_captcha()}
+
+    {:noreply,
+     socket
+     |> push_event("clear-liveview-session", %{})
+     |> LoginState.reset()
+     |> Authentication.refresh_captcha()}
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
@@ -399,7 +408,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
         <link rel="stylesheet" href="/css/admin-web.css" />
         <link rel="stylesheet" href="/css/admin-web-compat.css" />
       </head>
-      <body>
+      <body id="live-view-root" phx-hook="LiveViewAuth">
         <main class={if @current_user, do: "app-main dashboard-main", else: "app-main login-main"}>
           <section class={if @current_user, do: "app-shell", else: if(@initial_password_required, do: "login-page login-page-initial-password", else: "login-page")}>
             <%= if @current_user do %>

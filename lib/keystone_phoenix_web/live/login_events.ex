@@ -2,6 +2,7 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
   @moduledoc "认证相关 LiveView 事件，包括登录 MFA 和敏感操作的 step-up。"
 
   import Phoenix.Component, only: [assign: 2]
+  import Phoenix.LiveView, only: [push_event: 3]
 
   alias KeystonePhoenix.Auth
   alias KeystonePhoenix.Auth.Captcha
@@ -52,6 +53,28 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
 
   def handle_login(_params, socket, _remote_ip),
     do: {:noreply, assign(socket, login_error: "请输入用户名和密码")}
+
+  @doc "Restores a LiveView session from the encrypted Plug session cookie after a browser refresh."
+  def restore_from_session(socket, session) when is_map(session) do
+    refresh_token = Map.get(session, KeystonePhoenixWeb.LiveViewSessionController.session_key())
+
+    case refresh_token && Auth.refresh(refresh_token) do
+      {:ok, tokens} ->
+        with {:ok, user} <- Auth.authenticate_access_token(tokens.token) do
+          current_user = Auth.current_login_user(user)
+          tokens = Map.put(tokens, :current_user, current_user)
+          {:ok, authenticated_socket(socket, user.username, tokens)}
+        else
+          _ -> {:ok, push_event(socket, "clear-liveview-session", %{})}
+        end
+
+      _ ->
+        {:ok, push_event(socket, "clear-liveview-session", %{})}
+    end
+  end
+
+  def restore_from_session(socket, _session),
+    do: {:ok, push_event(socket, "clear-liveview-session", %{})}
 
   # 密码只存在于本次事件参数中；表单不使用 phx-change，因此不会进入 assigns。
   def handle_initial_password(
@@ -398,6 +421,7 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
     panel_access = AdminSupport.panel_access(permissions, current_user)
 
     socket
+    |> push_event("persist-liveview-session", %{"refreshToken" => tokens.refresh_token})
     |> LoginNotifications.cancel()
     |> assign(
       username: username,

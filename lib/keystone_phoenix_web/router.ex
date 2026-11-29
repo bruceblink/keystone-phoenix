@@ -16,6 +16,12 @@ defmodule KeystonePhoenixWeb.Router do
     plug :put_secure_browser_headers
   end
 
+  pipeline :liveview_session do
+    plug :accepts, ["json"]
+    plug :fetch_session
+    plug :protect_from_forgery
+  end
+
   pipeline :api do
     # JSON 请求和 XLSX 下载共用认证、审计和权限管线。
     plug :accepts, ["json", "xlsx"]
@@ -89,6 +95,13 @@ defmodule KeystonePhoenixWeb.Router do
 
     get "/swagger", ApiDocsController, :swagger
     get "/openapi", ApiDocsController, :openapi
+  end
+
+  scope "/auth", KeystonePhoenixWeb do
+    pipe_through :liveview_session
+
+    post "/liveview-session", LiveViewSessionController, :store
+    delete "/liveview-session", LiveViewSessionController, :clear
   end
 
   scope "/", KeystonePhoenixWeb do

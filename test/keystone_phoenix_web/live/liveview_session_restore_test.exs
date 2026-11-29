@@ -1,0 +1,48 @@
+defmodule KeystonePhoenixWeb.LiveViewSessionRestoreTest do
+  use KeystonePhoenixWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+  import KeystonePhoenixWeb.LiveAuthenticationTestSupport, only: [live_socket: 1]
+
+  alias KeystonePhoenix.Auth
+  alias KeystonePhoenix.Repo
+  alias KeystonePhoenix.Role.SysRole
+  alias KeystonePhoenix.User.SysUser
+
+  setup do
+    username = "refresh_admin_#{System.unique_integer([:positive])}"
+    admin_role = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+
+    {:ok, user} =
+      %SysUser{}
+      |> SysUser.create_changeset(%{
+        "username" => username,
+        "nickname" => "Refresh 管理员",
+        "password" => "Strong!123",
+        "role_id" => admin_role.role_id,
+        "status" => 1
+      })
+      |> Repo.insert()
+
+    {:ok, tokens} = Auth.login_plaintext(user.username, "Strong!123")
+
+    on_exit(fn -> Auth.logout(tokens.refresh_token) end)
+    {:ok, tokens: tokens, username: username}
+  end
+
+  test "restores the LiveView session after a browser refresh", %{
+    conn: conn,
+    tokens: tokens,
+    username: username
+  } do
+    conn = post(conn, "/auth/liveview-session", %{"refreshToken" => tokens.refresh_token})
+    [set_cookie] = get_resp_header(conn, "set-cookie")
+    cookie = set_cookie |> String.split(";", parts: 2) |> hd()
+
+    conn = build_conn() |> put_req_header("cookie", cookie)
+    {:ok, view, _html} = live(conn, "/")
+
+    assert live_socket(view).assigns.current_user["username"] == username
+    assert has_element?(view, ".sidebar-version", "Phoenix")
+  end
+end

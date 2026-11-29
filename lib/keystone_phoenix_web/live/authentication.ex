@@ -2,6 +2,7 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
   @moduledoc "Checks current authentication before protected LiveView callbacks."
 
   import Phoenix.Component, only: [assign: 2]
+  import Phoenix.LiveView, only: [push_event: 3]
 
   require Logger
 
@@ -150,6 +151,7 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
 
     socket
     |> LoginState.reset()
+    |> push_event("clear-liveview-session", %{})
     |> refresh_captcha()
     |> assign(current_uri: current_uri, login_error: message)
   end

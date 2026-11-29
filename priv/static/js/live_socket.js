@@ -73,6 +73,24 @@ const nativeConfirmDialog = (closeEvent) => ({
   }
 });
 const Hooks = {
+  LiveViewAuth: {
+    mounted() {
+      this.handleEvent("persist-liveview-session", async ({ refreshToken }) => {
+        if (!refreshToken) return;
+        await fetch("/auth/liveview-session", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+          body: JSON.stringify({ refreshToken })
+        });
+      });
+      this.handleEvent("clear-liveview-session", async () => {
+        await fetch("/auth/liveview-session", {
+          method: "DELETE",
+          headers: { "x-csrf-token": csrfToken }
+        });
+      });
+    }
+  },
   UserDeleteDialog: nativeConfirmDialog("close-user-delete"),
   JobDeleteDialog: nativeConfirmDialog("close-modal"),
   LocalDateTime: {
