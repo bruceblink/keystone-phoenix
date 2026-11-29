@@ -57,6 +57,9 @@ swap_size_mb = 512
     method = "GET"
     path = "/api/v1/health/ready"
 
+    [http_service.checks.headers]
+      Host = "dash.likanug.top"
+
 [[vm]]
   memory = "512mb"
   cpu_kind = "shared"
