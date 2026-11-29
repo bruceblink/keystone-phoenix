@@ -2,6 +2,22 @@
 
 本文用于验证 release image、初始化 PostgreSQL 和执行回滚前检查。生产 secret 只通过环境变量或 secret manager 注入，不写入仓库。
 
+## Fly.io 低成本运行配置
+
+当前生产应用运行在新加坡单节点。Machine 使用 `shared-cpu-1x`、512MB 内存和 512MB swap，上传目录挂载到 5GB 加密 Fly Volume `keystone_resources`。卷区域必须与 Machine 区域一致，当前区域为 `sin`。
+
+按当前 Fly 价格，512MB 共享 CPU 机器约 $3.32/月，5GB 卷约 $0.75/月，基础资源预计约 $4.07/月。快照前 10GB/月免收快照存储费。自动挂起会减少实际计算费用，但任务调度器在机器挂起时不会运行。单卷只绑定一个 Machine，不提供跨节点复制。
+
+部署后检查资源配置：
+
+```bash
+fly volumes list --app keystone-phoenix
+fly machine list --app keystone-phoenix
+curl --fail https://dash.likanug.top/api/v1/health/ready
+```
+
+`/api/v1/health/ready` 必须返回 `status=READY`，并显示 `database=UP`、`cache=UP` 和 `storage=UP`。Fly check 通过 `Host: dash.likanug.top` 访问该路径。卷重启持久化检查应在维护窗口执行，验证上传目录中的测试文件在 Machine 重启后仍存在，再删除测试文件。
+
 ## 构建和迁移
 
 生产镜像由 GitHub Actions 的正式版本工作流构建并发布。不要在本机执行生产 Docker 构建。创建并推送 `vX.Y.Z` 标签后，先从 GHCR 拉取与标签对应的无 `v` 镜像：
