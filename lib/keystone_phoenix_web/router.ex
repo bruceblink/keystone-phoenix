@@ -22,6 +22,11 @@ defmodule KeystonePhoenixWeb.Router do
     plug :protect_from_forgery
   end
 
+  pipeline :forgelab_bridge do
+    plug :accepts, ["html"]
+    plug :fetch_session
+  end
+
   pipeline :api do
     # JSON 请求和 XLSX 下载共用认证、审计和权限管线。
     plug :accepts, ["json", "xlsx"]
@@ -102,6 +107,12 @@ defmodule KeystonePhoenixWeb.Router do
 
     post "/liveview-session", LiveViewSessionController, :store
     delete "/liveview-session", LiveViewSessionController, :clear
+  end
+
+  scope "/forgelab", KeystonePhoenixWeb do
+    pipe_through :forgelab_bridge
+
+    get "/session", ForgeLabSessionController, :show
   end
 
   scope "/", KeystonePhoenixWeb do

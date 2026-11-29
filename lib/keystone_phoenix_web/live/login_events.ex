@@ -24,10 +24,29 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       )
       when is_map(user) do
     uri = socket.assigns[:current_uri] || "/"
-    LoginPanelNavigation.restore_after_login(socket, uri)
+
+    case forgelab_bridge_path(uri) do
+      {:ok, path} -> {:noreply, Phoenix.LiveView.redirect(socket, to: path)}
+      :error -> LoginPanelNavigation.restore_after_login(socket, uri)
+    end
   end
 
   def restore_route_after_login(result, _previous_socket), do: result
+
+  # ForgeLab 登录窗口只允许回到已登记的 HTTPS 来源，避免登录成功后形成开放重定向。
+  defp forgelab_bridge_path(uri) when is_binary(uri) do
+    params = URI.parse(uri).query |> then(&URI.decode_query(&1 || ""))
+    origin = params["forgelab_origin"]
+    allowed_origins = Application.get_env(:keystone_phoenix, :cors_allowed_origins, [])
+
+    if is_binary(origin) and origin in allowed_origins do
+      {:ok, "/forgelab/session?" <> URI.encode_query(%{"target_origin" => origin})}
+    else
+      :error
+    end
+  end
+
+  defp forgelab_bridge_path(_uri), do: :error
 
   def handle_login(%{"username" => username, "password" => password} = params, socket, remote_ip) do
     username = String.trim(username)
