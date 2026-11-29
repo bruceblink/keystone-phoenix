@@ -14,7 +14,7 @@ Render 部署不属于 1.0.0 发布范围。此前的临时 Render 服务因外�
 
 ## 当前路线（2026-11-29）
 
-当前基线是 `main` 提交 `648caad`。Phoenix 已完成 ForgeLab 权限目录、能力接口、登录会话 bridge、CORS 来源、生产主机限制、Fly readiness 检查、持久化卷配置和调度机器保持运行配置。ForgeLab 的正式入口是 `https://lab.likanug.top`，Keystone 正式入口是 `https://dash.likanug.top`。
+当前基线是 `main` 提交 `64b9c05`。Phoenix 已完成 ForgeLab 权限目录、能力接口、登录会话 bridge、CORS 来源、生产主机限制、Fly readiness 检查、持久化卷配置和调度机器保持运行配置。ForgeLab 的正式入口是 `https://lab.likanug.top`，Keystone 正式入口是 `https://dash.likanug.top`。
 
 | 阶段 | 目标 | 主要工作 | 验收条件 | 状态 |
 |---|---|---|---|---|
