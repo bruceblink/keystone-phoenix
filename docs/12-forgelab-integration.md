@@ -17,8 +17,8 @@
 ```mermaid
 flowchart LR
   guest[Guest 浏览器] -->|公开页面和本地实验| forge[ForgeLab 静态应用]
-  forge -->|用户名密码登录| auth[Keystone /api/v1/auth/login]
-  auth -->|Bearer access token| forge
+  forge -->|打开受控登录页| login[Keystone /login]
+  login -->|session bridge postMessage| forge
   forge -->|Bearer access token| access[Keystone /api/v1/forgelab/access]
   access --> policy[(sys_user / sys_role / sys_permission)]
   forge -->|本地执行| worker[Unkernel Web Worker]
@@ -26,7 +26,7 @@ flowchart LR
 
 ForgeLab 的 Guest 模式只在浏览器内运行公开实验。浏览器的 IndexedDB、运行日志和实验结果不能作为付费或管理员凭据。需要保护的接口必须验证 Keystone access token，并从 Keystone 当前角色和权限表重新计算能力。
 
-Keystone 的现有 OIDC 模块用于把外部身份提供商接入 Keystone。它不是 ForgeLab 的令牌发行服务。ForgeLab 这一接入使用 Keystone 已有的本地登录、刷新、注销和 JWK 令牌体系，避免在两个系统中维护不同的角色结果。
+Keystone 的现有 OIDC 模块用于把外部身份提供商接入 Keystone。它不是 ForgeLab 的令牌发行服务。ForgeLab 使用 Keystone 现有的登录会话、session bridge、刷新、注销和 JWK 令牌体系，避免在两个系统中维护不同的角色结果。bridge 只向已登记的 `https://lab.likanug.top` 来源发送短期 access token，浏览器只在页面内存中保存该 token。
 
 ## ForgeLab 权限目录
 
@@ -76,6 +76,6 @@ Keystone Phoenix 的生产环境必须将 `CORS_ALLOWED_ORIGINS` 包含 `https:/
 2. 为普通账号绑定 `forgelab:read` 和 `forgelab:run`。
 3. 为付费账号绑定 `forgelab:premium`。
 4. 为 ForgeLab 运维账号绑定 `forgelab:admin`，或继续使用已有的 `permission:manage` 管理员账号。
-5. 将 `https://lab.likanug.top` 加入 CORS 来源，并使用真实浏览器验证登录、刷新、注销和能力接口。
+5. 将 `https://lab.likanug.top` 加入 CORS 来源，并使用真实浏览器验证登录 bridge、刷新、注销和能力接口。
 
 支付系统尚未接入本仓库。接入支付后，支付服务必须在服务端更新 `forgelab:premium` 的角色权限或独立权益记录。浏览器提交的 `plan` 和 `entitlements` 不得写回 Keystone。
