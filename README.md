@@ -113,6 +113,15 @@ session control, and protected user queries are now available through
 Base64 encoded X.509 public key; clients encrypt the login password with
 RSA/PKCS#1 before sending `/api/v1/auth/login`.
 
+ForgeLab uses the same Keystone session and authorization model. The
+`/api/v1/forgelab/access` endpoint returns the current user's ForgeLab plan,
+entitlements, and capabilities after checking the live role and permission
+tables. `forgelab:read`, `forgelab:run`, `forgelab:premium`, and
+`forgelab:admin` are registered permissions. The browser deployment origin
+`https://lab.likanug.top` must be included in `CORS_ALLOWED_ORIGINS` before
+cross-origin requests are enabled. See `docs/12-forgelab-integration.md` for
+the endpoint contract and deployment sequence.
+
 Administrator access tokens can also create, update, soft-delete, disable, and
 reset passwords for local users through the write endpoints under
 `/api/v1/users`. Passwords are validated and bcrypt-hashed before persistence;

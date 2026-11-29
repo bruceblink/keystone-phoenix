@@ -30,6 +30,10 @@ defmodule KeystonePhoenix.Authz.PermissionCatalog do
     dictionary:update
     file:read
     file:write
+    forgelab:admin
+    forgelab:premium
+    forgelab:read
+    forgelab:run
     job:create
     job:delete
     job:read

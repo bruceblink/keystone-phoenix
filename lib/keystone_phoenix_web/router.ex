@@ -156,6 +156,7 @@ defmodule KeystonePhoenixWeb.Router do
     delete "/jobs", JobController, :delete
     get "/auth/rsa-public-key", AuthController, :public_key
     get "/auth/me/capabilities", AuthCapabilitiesController, :show
+    get "/forgelab/access", ForgeLabController, :access
     post "/auth/login", AuthController, :login
     post "/auth/refresh", AuthController, :refresh
     post "/auth/logout", AuthController, :logout
@@ -250,7 +251,7 @@ defmodule KeystonePhoenixWeb.Router do
 
   # 在 API Key 认证或人类会话认证可能提前结束请求前设置禁止缓存头。
   defp capabilities_no_store(conn, _opts) do
-    if conn.request_path == "/api/v1/auth/me/capabilities" do
+    if conn.request_path in ["/api/v1/auth/me/capabilities", "/api/v1/forgelab/access"] do
       Plug.Conn.put_resp_header(conn, "cache-control", "no-store")
     else
       conn
