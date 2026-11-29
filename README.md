@@ -236,4 +236,5 @@ such as captcha challenges and dictionary/configuration caches. The session
 table remains the source of truth for authentication and online-user control.
 
 The seeded development users use password `123456`; replace those credentials
-before exposing a deployment outside local development.
+before exposing a deployment outside local development. The built-in `admin`
+account is marked to require a password change before it receives an authenticated session.

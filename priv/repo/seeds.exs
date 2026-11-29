@@ -459,6 +459,7 @@ notice_entries = [
     status: 1,
     remark: "管理员",
     deleted: false,
+    must_change_password: true,
     create_time: now,
     update_time: now
   },
