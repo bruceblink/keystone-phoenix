@@ -33,6 +33,10 @@ swap_size_mb = 512
   JOB_EXECUTION_TIMEOUT_MS = "30000"
   FILE_BASE_DIR = "/var/lib/keystone/resources"
 
+[[mounts]]
+  source = "keystone_resources"
+  destination = "/var/lib/keystone/resources"
+
 [http_service]
   internal_port = 4000
   force_https = true
@@ -47,6 +51,6 @@ swap_size_mb = 512
     hard_limit = 40
 
 [[vm]]
-  memory = "256mb"
+  memory = "512mb"
   cpu_kind = "shared"
   cpus = 1
