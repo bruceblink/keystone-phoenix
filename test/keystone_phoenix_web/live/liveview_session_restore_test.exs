@@ -42,6 +42,7 @@ defmodule KeystonePhoenixWeb.LiveViewSessionRestoreTest do
     conn = build_conn() |> put_req_header("cookie", cookie)
     {:ok, view, _html} = live(conn, "/")
 
+    assert has_element?(view, "#live-view-auth-hook[phx-hook='LiveViewAuth']")
     assert live_socket(view).assigns.current_user["username"] == username
     assert has_element?(view, ".sidebar-version", "Phoenix")
   end
