@@ -93,6 +93,9 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
 
     conn
     |> delete_resp_header("x-frame-options")
+    |> put_resp_header("cache-control", "no-store")
+    |> put_resp_header("pragma", "no-cache")
+    |> put_resp_header("expires", "0")
     |> put_resp_header("cross-origin-opener-policy", "unsafe-none")
     |> put_resp_header(
       "content-security-policy",

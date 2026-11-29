@@ -24,6 +24,9 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionControllerTest do
     assert response(conn, 200) =~ "\"status\":\"signed_out\""
     assert response(conn, 200) =~ "\"targetOrigin\":\"#{@target_origin}\""
     assert get_resp_header(conn, "x-frame-options") == []
+    assert get_resp_header(conn, "cache-control") == ["no-store"]
+    assert get_resp_header(conn, "pragma") == ["no-cache"]
+    assert get_resp_header(conn, "expires") == ["0"]
     assert get_resp_header(conn, "cross-origin-opener-policy") == ["unsafe-none"]
 
     assert get_resp_header(conn, "content-security-policy") == [
