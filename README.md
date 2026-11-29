@@ -78,6 +78,8 @@ GitHub Actions 只为稳定语义版本标签发布
 
 `.github/workflows/test.yml` 的 `deploy-fly` 作业会在 `main` 分支的测试作业成功后，使用通过测试的提交部署到 Fly.io。部署读取仓库中的 `fly.toml`，使用远程构建器和单台 `shared-cpu-1x` 机器。
 
+当前正式入口为 `https://dash.likanug.top`。生产配置通过 `PHX_HOST` 和 `PHX_ALLOWED_HOSTS` 限制入口主机名，Fly 默认的 `keystone-phoenix.fly.dev` 会返回 `404`。Cloudflare DNS 使用指向 Fly Anycast IPv6 的 AAAA 记录，应用不分配专用 IPv4。
+
 启用工作流前，在 Fly.io 创建只允许部署 `keystone-phoenix` 的 token，并把完整 token 保存为 GitHub 仓库 Secret `FLY_API_TOKEN`。token 只保存于 GitHub Secret，不写入仓库或工作流日志：
 
 ```bash
