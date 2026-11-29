@@ -408,7 +408,8 @@ defmodule KeystonePhoenixWeb.LoginLive do
         <link rel="stylesheet" href="/css/admin-web.css" />
         <link rel="stylesheet" href="/css/admin-web-compat.css" />
       </head>
-      <body id="live-view-root" phx-hook="LiveViewAuth">
+      <body id="live-view-root">
+        <div id="live-view-auth-hook" phx-hook="LiveViewAuth" hidden></div>
         <main class={if @current_user, do: "app-main dashboard-main", else: "app-main login-main"}>
           <section class={if @current_user, do: "app-shell", else: if(@initial_password_required, do: "login-page login-page-initial-password", else: "login-page")}>
             <%= if @current_user do %>

@@ -79,6 +79,7 @@ const Hooks = {
         if (!refreshToken) return;
         await fetch("/auth/liveview-session", {
           method: "POST",
+          credentials: "same-origin",
           headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
           body: JSON.stringify({ refreshToken })
         });
@@ -86,6 +87,7 @@ const Hooks = {
       this.handleEvent("clear-liveview-session", async () => {
         await fetch("/auth/liveview-session", {
           method: "DELETE",
+          credentials: "same-origin",
           headers: { "x-csrf-token": csrfToken }
         });
       });
