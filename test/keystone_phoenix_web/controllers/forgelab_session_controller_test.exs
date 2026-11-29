@@ -23,6 +23,20 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionControllerTest do
 
     assert response(conn, 200) =~ "\"status\":\"signed_out\""
     assert response(conn, 200) =~ "\"targetOrigin\":\"#{@target_origin}\""
+    assert get_resp_header(conn, "x-frame-options") == []
+    assert get_resp_header(conn, "cross-origin-opener-policy") == ["unsafe-none"]
+
+    assert get_resp_header(conn, "content-security-policy") == [
+             "default-src 'none'; base-uri 'none'; frame-ancestors #{@target_origin}; script-src 'unsafe-inline'"
+           ]
+  end
+
+  @tag :integration
+  test "preserves the ForgeLab popup opener on the login page", %{conn: conn} do
+    conn = get(conn, "/login?forgelab_origin=#{URI.encode(@target_origin)}")
+
+    assert conn.status == 200
+    assert get_resp_header(conn, "cross-origin-opener-policy") == ["unsafe-none"]
   end
 
   @tag :integration

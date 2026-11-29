@@ -92,6 +92,13 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
     """
 
     conn
+    |> delete_resp_header("x-frame-options")
+    |> put_resp_header("cross-origin-opener-policy", "unsafe-none")
+    |> put_resp_header(
+      "content-security-policy",
+      "default-src 'none'; base-uri 'none'; frame-ancestors #{target_origin}; " <>
+        "script-src 'unsafe-inline'"
+    )
     |> put_resp_content_type("text/html")
     |> send_resp(:ok, html)
   end

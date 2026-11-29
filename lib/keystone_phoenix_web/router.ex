@@ -8,6 +8,7 @@ defmodule KeystonePhoenixWeb.Router do
     plug :fetch_session
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :preserve_forgelab_opener
   end
 
   pipeline :docs do
@@ -264,6 +265,17 @@ defmodule KeystonePhoenixWeb.Router do
   defp capabilities_no_store(conn, _opts) do
     if conn.request_path in ["/api/v1/auth/me/capabilities", "/api/v1/forgelab/access"] do
       Plug.Conn.put_resp_header(conn, "cache-control", "no-store")
+    else
+      conn
+    end
+  end
+
+  defp preserve_forgelab_opener(conn, _opts) do
+    params = URI.decode_query(conn.query_string || "")
+    allowed_origins = Application.get_env(:keystone_phoenix, :cors_allowed_origins, [])
+
+    if conn.request_path == "/login" and params["forgelab_origin"] in allowed_origins do
+      Plug.Conn.put_resp_header(conn, "cross-origin-opener-policy", "unsafe-none")
     else
       conn
     end
