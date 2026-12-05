@@ -20,8 +20,9 @@ defmodule KeystonePhoenixWeb.LiveViewSessionController do
 
   @doc "Removes the LiveView refresh token from the browser session cookie."
   def clear(conn, _params) do
+    # 保留当前页面的 CSRF 状态，退出后在同一页面登录仍可保存新会话。
     conn
-    |> configure_session(drop: true)
+    |> delete_session(@session_key)
     |> json(ApiResponse.ok(%{"cleared" => true}))
   end
 

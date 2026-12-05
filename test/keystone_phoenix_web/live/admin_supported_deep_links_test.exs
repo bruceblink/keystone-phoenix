@@ -17,6 +17,39 @@ defmodule KeystonePhoenixWeb.AdminSupportedDeepLinksTest do
   @password "Strong!123"
 
   @tag :integration
+  test "session takeover opens the dashboard and loads audit rows only when requested", %{
+    conn: conn
+  } do
+    role = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    admin = create_user(role, "dashboard_takeover_admin")
+    insert_operation_logs("takeover_actor", "takeover_resource")
+    {:ok, previous_session} = Auth.login_plaintext(admin.username, @password)
+
+    {:ok, view, _html} = live(conn, "/login")
+    render_submit(view, "login", LiveSupport.login_params(admin))
+    assert has_element?(view, "button[phx-click='force-login']")
+
+    render_click(element(view, "button[phx-click='force-login']"))
+
+    assert has_element?(view, ".monitor-page")
+    refute has_element?(view, "#login-form")
+    assert {:error, :invalid_token} = Auth.authenticate_access_token(previous_session.token)
+
+    # 首页只读取监控摘要，完整审计记录由审计页面按页查询。
+    assigns = LiveSupport.live_socket(view).assigns
+    assert assigns.login_log_rows == []
+    assert assigns.operation_log_rows == []
+
+    render_click(view, "show-panel", %{"panel" => "operation-logs"})
+
+    assigns = LiveSupport.live_socket(view).assigns
+    assert assigns.active_panel == "operation-logs"
+    assert length(assigns.operation_log_rows) == 20
+    assert assigns.operation_log_total >= 21
+    assert assigns.login_log_rows == []
+  end
+
+  @tag :integration
   test "login audit deep link restores filters and page when the other audit table is unavailable",
        %{
          conn: conn

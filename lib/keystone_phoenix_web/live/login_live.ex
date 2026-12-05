@@ -203,7 +203,8 @@ defmodule KeystonePhoenixWeb.LoginLive do
           {:noreply, AdminSupport.assign_monitor(socket)}
 
         panel in ["login-logs", "operation-logs"] ->
-          {:noreply, assign(socket, active_panel: panel, log_feedback: nil)}
+          # 首次打开和再次进入都复用当前审计页的读取与失败反馈。
+          SystemEvents.handle_event("refresh-#{panel}", %{}, assign(socket, active_panel: panel))
 
         panel == "api-keys" ->
           SecurityEvents.handle_event(

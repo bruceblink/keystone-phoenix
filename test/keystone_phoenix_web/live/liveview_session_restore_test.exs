@@ -46,4 +46,11 @@ defmodule KeystonePhoenixWeb.LiveViewSessionRestoreTest do
     assert live_socket(view).assigns.current_user["username"] == username
     assert has_element?(view, ".sidebar-version", "Phoenix")
   end
+
+  test "anonymous mount does not clear the browser cookie", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/login")
+
+    # 空会话无需发起清理请求，避免覆盖同一页面随后保存的登录状态。
+    refute_push_event(view, "clear-liveview-session", %{})
+  end
 end

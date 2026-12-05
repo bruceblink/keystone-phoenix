@@ -73,27 +73,29 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
   def handle_login(_params, socket, _remote_ip),
     do: {:noreply, assign(socket, login_error: "请输入用户名和密码")}
 
-  @doc "Restores a LiveView session from the encrypted Plug session cookie after a browser refresh."
-  def restore_from_session(socket, session) when is_map(session) do
-    refresh_token = Map.get(session, KeystonePhoenixWeb.LiveViewSessionController.session_key())
+  @doc "从加密 Cookie 恢复已存在的 LiveView 会话。"
+  def restore_from_session(socket, session) do
+    key = KeystonePhoenixWeb.LiveViewSessionController.session_key()
 
-    case refresh_token && Auth.refresh(refresh_token) do
-      {:ok, tokens} ->
-        with {:ok, user} <- Auth.authenticate_access_token(tokens.token) do
-          current_user = Auth.current_login_user(user)
-          tokens = Map.put(tokens, :current_user, current_user)
-          {:ok, authenticated_socket(socket, user.username, tokens)}
-        else
-          _ -> {:ok, push_event(socket, "clear-liveview-session", %{})}
-        end
+    case Map.get(session, key) do
+      token when is_binary(token) and token != "" -> restore_existing_session(socket, token)
+      _ -> {:ok, socket}
+    end
+  end
+
+  defp restore_existing_session(socket, refresh_token) do
+    with {:ok, tokens} <- Auth.refresh(refresh_token),
+         {:ok, user} <- Auth.authenticate_access_token(tokens.token) do
+      {:ok, authenticated_socket(socket, user.username, tokens)}
+    else
+      # 临时数据库故障可能在下一次连接恢复，保留 Cookie 中的刷新令牌。
+      {:error, :unavailable} ->
+        {:ok, assign(socket, login_error: "认证会话暂不可用，请稍后重试")}
 
       _ ->
         {:ok, push_event(socket, "clear-liveview-session", %{})}
     end
   end
-
-  def restore_from_session(socket, _session),
-    do: {:ok, push_event(socket, "clear-liveview-session", %{})}
 
   # 密码只存在于本次事件参数中；表单不使用 phx-change，因此不会进入 assigns。
   def handle_initial_password(
@@ -541,11 +543,11 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       notice_total: length(dashboard.notice_rows),
       notice_feedback: nil,
       notice_form: AdminSupport.empty_notice_form(),
-      login_log_rows: dashboard.login_log_rows,
-      login_log_total: dashboard[:login_log_total] || length(dashboard.login_log_rows),
-      operation_log_rows: dashboard.operation_log_rows,
-      operation_log_total:
-        dashboard[:operation_log_total] || length(dashboard.operation_log_rows),
+      # 审计列表由打开页面的事件分页读取，避免历史日志阻塞会话初始化。
+      login_log_rows: [],
+      login_log_total: 0,
+      operation_log_rows: [],
+      operation_log_total: 0,
       log_feedback: nil,
       user_form: AdminSupport.empty_user_form(),
       user_feedback: nil,

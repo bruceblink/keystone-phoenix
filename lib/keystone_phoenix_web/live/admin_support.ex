@@ -1,7 +1,5 @@
 defmodule KeystonePhoenixWeb.Live.AdminSupport do
   @moduledoc "Shared dashboard loading, form defaults, and authorization helpers."
-  require Logger
-
   import Phoenix.Component, only: [assign: 2]
   alias KeystonePhoenix.Auth.ApiKey
   alias KeystonePhoenix.Authz
@@ -9,7 +7,6 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   alias KeystonePhoenix.Dictionary
   alias KeystonePhoenix.Excel
   alias KeystonePhoenix.Job
-  alias KeystonePhoenix.Log
   alias KeystonePhoenix.Notice
   alias KeystonePhoenix.Post
   alias KeystonePhoenixWeb.Live.AdminPages.Forms
@@ -58,7 +55,6 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   }
 
   def load_dashboard do
-    logs = load_logs()
     dictionary = load_dictionary("")
     role_directory = RoleDirectory.load([])
 
@@ -79,8 +75,6 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
       notice_rows: load_notices(),
       selected_notice_ids: [],
       notice_filter: %{"title" => "", "published" => "all"},
-      login_log_rows: logs.login_log_rows,
-      operation_log_rows: logs.operation_log_rows,
       config_rows: load_configs(),
       dict_type_rows: dictionary.types,
       dict_data_rows: dictionary.data,
@@ -108,8 +102,6 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
       notice_rows: [],
       selected_notice_ids: [],
       notice_filter: %{"title" => "", "published" => "all"},
-      login_log_rows: [],
-      operation_log_rows: [],
       config_rows: [],
       dict_type_rows: [],
       dict_data_rows: [],
@@ -124,7 +116,6 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     dashboard = empty_dashboard()
     options = [authorization: %{principal: Map.put(user, :permissions, permissions)}]
     dictionary = if access["dicts"], do: load_dictionary("", options), else: empty_dictionary()
-    logs = logs_for_permissions(permissions, options, %{})
 
     role_scope_allowed =
       Authz.resource_scope_allowed?(Map.put(user, :permissions, permissions), :role)
@@ -149,8 +140,6 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     |> Map.put(:notice_rows, if(access["notices"], do: load_notices(options), else: []))
     |> Map.put(:job_rows, if(access["jobs"], do: load_jobs(options), else: []))
     |> Map.put(:job_log_rows, if(access["job-logs"], do: load_job_logs(options), else: []))
-    |> Map.put(:login_log_rows, logs.login_log_rows)
-    |> Map.put(:operation_log_rows, logs.operation_log_rows)
   end
 
   @doc "Returns panel visibility for a permission list."
@@ -292,85 +281,12 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     %{types: types, selected: selected, data: data}
   end
 
-  def load_logs, do: load_logs([], %{})
-
-  def load_logs(options) when is_list(options), do: load_logs(options, %{})
-
-  def load_logs(options, filters) when is_list(options) and is_map(filters) do
-    login_filter = Map.get(filters, "login", %{})
-    operation_filter = Map.get(filters, "operation", %{})
-
-    %{
-      login_log_rows:
-        load_log_rows(
-          options,
-          &Log.list_login_logs/1,
-          &Log.list_login_logs/2,
-          login_filter,
-          "login-logs"
-        ),
-      operation_log_rows:
-        load_log_rows(
-          options,
-          &Log.list_operation_logs/1,
-          &Log.list_operation_logs/2,
-          operation_filter,
-          "operation-logs"
-        )
-    }
-  end
-
-  def load_logs_for_socket(socket), do: load_logs_for_socket(socket, %{})
-
-  def load_logs_for_socket(socket, filters) when is_map(filters) do
-    if admin_socket?(socket) do
-      load_logs(authorization_options(socket), filters)
-    else
-      logs_for_permissions(socket.assigns.permissions, authorization_options(socket), filters)
-    end
-  end
-
   @doc "读取审计日志并保留失败结果，供 LiveView 刷新反馈使用。"
   def load_logs_for_socket_result(socket, filters \\ %{}) when is_map(filters),
     do: AdminReadSupport.logs(socket, filters)
 
-  defp logs_for_permissions(permissions, options, filters) do
-    permissions = List.wrap(permissions)
-    login_filter = Map.get(filters, "login", %{})
-    operation_filter = Map.get(filters, "operation", %{})
-
-    %{
-      login_log_rows:
-        if("login-log:read" in permissions,
-          do: load_authorized(&Log.list_login_logs/2, options, login_filter),
-          else: []
-        ),
-      operation_log_rows:
-        if("operation-log:read" in permissions,
-          do: load_authorized(&Log.list_operation_logs/2, options, operation_filter),
-          else: []
-        )
-    }
-  end
-
   defp empty_dictionary, do: %{types: [], selected: "", data: []}
   defp load_all(fetcher, params \\ %{}), do: Excel.all_rows(fetcher, params)
-
-  # 登录时预加载隐藏的审计列表；当前页面会再执行带错误反馈的单表读取。
-  defp load_log_rows([], admin_fetcher, _authorized_fetcher, params, panel) do
-    load_all(admin_fetcher, params)
-  rescue
-    _error ->
-      Logger.warning(
-        "admin dashboard audit preload failed; panel read will report its own result",
-        panel: panel
-      )
-
-      []
-  end
-
-  defp load_log_rows(options, _admin_fetcher, authorized_fetcher, params, _panel),
-    do: load_authorized(authorized_fetcher, options, params)
 
   defp load_authorized(fetcher, options, params \\ %{}) do
     case Excel.all_rows_result(fn page -> fetcher.(page, options) end, params) do
