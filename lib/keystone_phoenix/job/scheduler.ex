@@ -27,26 +27,33 @@ defmodule KeystonePhoenix.Job.Scheduler do
 
   @impl true
   def init(_opts) do
-    schedule_tick()
-    {:ok, %{last_trigger: %{}, running: %{}}}
+    {:ok, %{last_trigger: %{}, running: %{}}, {:continue, :authorize}}
+  end
+
+  # 系统主体随代码定义。每次启动核验并记录其权限，轮询只读取任务定义。
+  @impl true
+  def handle_continue(:authorize, state) do
+    case authorize_polling(Authorization.system_options()) do
+      :ok ->
+        schedule_tick()
+        {:noreply, state}
+
+      {:error, reason} ->
+        Logger.error("scheduled job authorization failed: #{inspect(reason)}")
+        {:stop, reason, state}
+    end
   end
 
   @impl true
   def handle_info(:tick, state) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     state = expire_running_jobs(state)
+    jobs = read_enabled_jobs()
 
     state =
-      case enabled_jobs() do
-        {:ok, jobs} ->
-          state
-          |> prune_last_triggers(jobs)
-          |> trigger_due_jobs(jobs, now)
-
-        {:error, reason} ->
-          Logger.error("scheduled job authorization failed: #{inspect(reason)}")
-          state
-      end
+      state
+      |> prune_last_triggers(jobs)
+      |> trigger_due_jobs(jobs, now)
 
     schedule_tick()
     {:noreply, state}
@@ -104,16 +111,22 @@ defmodule KeystonePhoenix.Job.Scheduler do
   def enabled_jobs(options \\ Authorization.system_options())
 
   def enabled_jobs(options) when is_list(options) do
+    with :ok <- authorize_polling(options), do: {:ok, read_enabled_jobs()}
+  end
+
+  def enabled_jobs(_options), do: {:error, :authorization_required}
+
+  defp authorize_polling(options) do
     with {:ok, :all} <- Authorization.authorize_read(options, "job:read"),
          {:ok, :all} <- Authorization.authorize(options, "job:run") do
-      {:ok, Repo.all(from job in SysJob, where: job.status == 1)}
+      :ok
     else
       {:ok, _scope} -> {:error, :data_scope_denied}
       {:error, reason} -> {:error, reason}
     end
   end
 
-  def enabled_jobs(_options), do: {:error, :authorization_required}
+  defp read_enabled_jobs, do: Repo.all(from job in SysJob, where: job.status == 1)
 
   @doc "Drops trigger timestamps for jobs that are no longer enabled."
   def prune_last_triggers(state, jobs) when is_map(state) and is_list(jobs) do
