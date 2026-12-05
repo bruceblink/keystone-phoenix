@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionControllerTest do
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Role.SysRole
   alias KeystonePhoenix.User.SysUser
+  alias KeystonePhoenixWeb.LiveViewSessionController
 
   @target_origin "https://lab.likanug.top"
 
@@ -50,22 +51,30 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionControllerTest do
   end
 
   @tag :integration
-  test "refreshes the Keystone session and posts access without the refresh token", %{conn: conn} do
+  test "reuses the Keystone browser session and posts only an access token", %{conn: conn} do
     user = create_user()
     assert {:ok, tokens} = Auth.login_plaintext(user.username, "Strong!123", true)
 
+    # 从 HTTP 写入真实加密 Cookie，核验 ForgeLab 回调是否重新发送 Cookie。
+    credential = LiveViewSessionController.cookie_exchange(@endpoint, tokens.refresh_token)
+
     conn =
       conn
-      |> Phoenix.ConnTest.init_test_session(%{
-        KeystonePhoenixWeb.LiveViewSessionController.session_key() => tokens.refresh_token
-      })
+      |> post("/auth/liveview-session", %{"refreshToken" => credential})
+      |> recycle()
       |> get(bridge_path())
 
     body = response(conn, 200)
     assert body =~ "\"authenticated\":true"
     assert body =~ "\"read\":true"
     refute body =~ tokens.refresh_token
-    assert get_resp_header(conn, "set-cookie") != []
+    assert get_resp_header(conn, "set-cookie") == []
+
+    # ForgeLab 回调与控制面板共享会话，访问其中之一不会让另一个页面的凭据失效。
+    [_, access_token] = Regex.run(~r/"accessToken":"([^"]+)"/, body)
+    assert {:ok, %{user_id: user_id}} = Auth.authenticate_access_token(access_token)
+    assert user_id == user.user_id
+    assert {:ok, %{user_id: ^user_id}} = Auth.authenticate_access_token(tokens.token)
   end
 
   @tag :integration
@@ -76,7 +85,7 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionControllerTest do
     conn =
       conn
       |> Phoenix.ConnTest.init_test_session(%{
-        KeystonePhoenixWeb.LiveViewSessionController.session_key() => tokens.refresh_token
+        LiveViewSessionController.session_key() => tokens.refresh_token
       })
       |> get(bridge_path("action=logout"))
 

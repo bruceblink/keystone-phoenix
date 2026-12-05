@@ -9,7 +9,6 @@ defmodule KeystonePhoenix.Auth.Session do
   alias KeystonePhoenix.User
 
   @default_client_id "web"
-  @idle_lifetime 86_400
 
   @doc "生成新的会话 ID；调用方必须在签发令牌前把它写入 sid。"
   def new_session_id, do: Identity.v7()
@@ -289,7 +288,7 @@ defmodule KeystonePhoenix.Auth.Session do
       token.session_id != session.id ->
         {:error, :invalid_refresh_token}
 
-      token.token_hash != hash(refresh_token || jti) ->
+      token.token_hash != RefreshToken.hash(refresh_token || jti) ->
         {:error, :invalid_refresh_token}
 
       not is_nil(token.revoked_at) or not is_nil(token.reused_at) ->
@@ -310,8 +309,7 @@ defmodule KeystonePhoenix.Auth.Session do
     new_jti = Map.get(tokens, :refresh_jti)
     refresh_expires_at = session.refresh_expires_at
 
-    idle_expires_at =
-      min_datetime(DateTime.add(now, @idle_lifetime, :second), session.refresh_expires_at)
+    idle_expires_at = AuthSession.idle_deadline(now, refresh_expires_at)
 
     access_token_id = Map.get(tokens, :access_token_id)
 
@@ -331,7 +329,7 @@ defmodule KeystonePhoenix.Auth.Session do
         session_id: session.id,
         user_id: session.user_id,
         refresh_family_id: session.refresh_family_id,
-        token_hash: hash(Map.get(tokens, :refresh_token) || new_jti),
+        token_hash: RefreshToken.hash(Map.get(tokens, :refresh_token) || new_jti),
         expires_at: refresh_expires_at,
         idle_expires_at: idle_expires_at
       })
@@ -374,7 +372,7 @@ defmodule KeystonePhoenix.Auth.Session do
          refresh_token
        ) do
     family_id = Identity.v7()
-    idle_expires_at = min_datetime(DateTime.add(now, @idle_lifetime, :second), expires_at)
+    idle_expires_at = AuthSession.idle_deadline(now, expires_at)
 
     attrs = %{
       id: session_id,
@@ -409,7 +407,7 @@ defmodule KeystonePhoenix.Auth.Session do
       session_id: session.id,
       user_id: session.user_id,
       refresh_family_id: session.refresh_family_id,
-      token_hash: hash(refresh_token || jti),
+      token_hash: RefreshToken.hash(refresh_token || jti),
       expires_at: expires_at,
       idle_expires_at: idle_expires_at
     })
@@ -566,11 +564,8 @@ defmodule KeystonePhoenix.Auth.Session do
     :ok
   end
 
-  defp min_datetime(l, r), do: if(DateTime.compare(l, r) == :lt, do: l, else: r)
-
   # DateTime 结构体的项顺序不代表时间先后，过期判断统一比较实际时刻。
   defp expired?(value, now), do: DateTime.compare(value, now) != :gt
-  defp hash(value), do: :crypto.hash(:sha256, value) |> Base.encode16(case: :lower)
   defp normalize_client_id(value) when is_binary(value) and value != "", do: value
   defp normalize_client_id(_value), do: @default_client_id
 

@@ -20,6 +20,9 @@ defmodule KeystonePhoenix.Auth.RefreshToken do
     timestamps(type: :utc_datetime_usec)
   end
 
+  @doc "生成数据库保存的刷新令牌摘要。"
+  def hash(token), do: :crypto.hash(:sha256, token) |> Base.encode16(case: :lower)
+
   def changeset(token, attrs) do
     token
     |> cast(attrs, [

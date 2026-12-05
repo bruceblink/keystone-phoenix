@@ -2,7 +2,6 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
   @moduledoc "Checks current authentication before protected LiveView callbacks."
 
   import Phoenix.Component, only: [assign: 2]
-  import Phoenix.LiveView, only: [push_event: 3]
 
   require Logger
 
@@ -151,7 +150,6 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
 
     socket
     |> LoginState.reset()
-    |> push_event("clear-liveview-session", %{})
     |> refresh_captcha()
     |> assign(current_uri: current_uri, login_error: message)
   end
@@ -167,14 +165,22 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
       current_user = Map.merge(socket.assigns.current_user, current["userInfo"])
       {:cont, assign(socket, current_user: current_user)}
     else
-      _ ->
-        Logger.info(
-          "LiveView authentication expired user_id=#{socket.assigns.current_user["userId"]}"
-        )
-
+      false ->
         Auth.logout(socket.assigns.refresh_token)
-        {:halt, expire(socket, "登录状态已失效，请重新登录")}
+        expire_connection(socket)
+
+      {:error, :invalid_token} ->
+        # 当前连接的访问令牌过期或被替换时，保留其他标签页共用的浏览器会话。
+        expire_connection(socket)
     end
+  end
+
+  defp expire_connection(socket) do
+    Logger.info(
+      "LiveView authentication expired user_id=#{socket.assigns.current_user["userId"]}"
+    )
+
+    {:halt, expire(socket, "登录状态已失效，请重新登录")}
   end
 
   defp step_up_message("import-users"), do: "导入用户需要完成二次认证"

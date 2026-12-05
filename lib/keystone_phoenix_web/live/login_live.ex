@@ -54,9 +54,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
       |> attach_hook(:authenticate_event, :handle_event, &Authentication.guard_event/3)
       |> attach_hook(:authenticate_info, :handle_info, &Authentication.guard_info/2)
 
-    if connected?(socket),
-      do: LoginEvents.restore_from_session(socket, session),
-      else: {:ok, socket}
+    LoginEvents.restore_from_session(socket, session)
   end
 
   @impl true
@@ -72,7 +70,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
 
   def handle_event("login", params, socket) do
     result = LoginEvents.handle_login(params, socket, liveview_ip(socket))
-    LoginEvents.restore_route_after_login(result, socket)
+    LoginPanelNavigation.after_login(result, socket)
   end
 
   def handle_event("change-initial-password", params, socket),
@@ -83,7 +81,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
 
   def handle_event("force-login", params, socket) do
     result = LoginEvents.handle_force_login(params, socket)
-    LoginEvents.restore_route_after_login(result, socket)
+    LoginPanelNavigation.after_login(result, socket)
   end
 
   def handle_event("cancel-force-login", _params, socket),
@@ -97,7 +95,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
 
   def handle_event("verify-login-mfa", params, socket) do
     result = LoginEvents.handle_event("verify-login-mfa", params, socket)
-    LoginEvents.restore_route_after_login(result, socket)
+    LoginPanelNavigation.after_login(result, socket)
   end
 
   def handle_event("cancel-login-mfa", params, socket),
@@ -411,9 +409,14 @@ defmodule KeystonePhoenixWeb.LoginLive do
       </head>
       <body id="live-view-root">
         <main class={if @current_user, do: "app-main dashboard-main", else: "app-main login-main"}>
-          <div id="live-view-auth-hook" phx-hook="LiveViewAuth" hidden></div>
+          <div id="live-view-auth-hook" class="card session-status" phx-hook="LiveViewAuth" phx-update="ignore" hidden>
+            <p role="status"></p><button type="button" hidden>重试</button>
+          </div>
           <section class={if @current_user, do: "app-shell", else: if(@initial_password_required, do: "login-page login-page-initial-password", else: "login-page")}>
-            <%= if @current_user do %>
+            <%= cond do %>
+            <% @restoring_session -> %>
+              <p id="liveview-session-restoring" class="card session-status" role="status">正在恢复登录状态…</p>
+            <% @current_user -> %>
               <aside class={"sidebar#{if @sidebar_open, do: " sidebar-open", else: ""}"}>
                 <div class="sidebar-head">
                   <div class="brand-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg></div>
@@ -529,7 +532,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
                   <% end %>
                 </main>
               </div>
-            <% else %>
+            <% true -> %>
               <div class="login-glow login-glow-one" aria-hidden="true"></div>
               <div class="login-glow login-glow-two" aria-hidden="true"></div>
               <div class="login-layout">
@@ -578,7 +581,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
                   </form>
                 <% end %>
               <% end %>
-                <p class="login-footnote"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="3.5" /><path d="m10 13 9-9 2 2-2 2 2 2-3 3-2-2-4 4" /></svg>访问令牌只保存在当前页面内存，页面刷新后需要重新登录。</p>
+                <p class="login-footnote"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="3.5" /><path d="m10 13 9-9 2 2-2 2 2 2-3 3-2-2-4 4" /></svg>会话有效时，刷新页面会保留登录状态。</p>
               </div>
               <.modal open={@login_confirm_open} />
               </div>

@@ -29,6 +29,15 @@ defmodule KeystonePhoenix.Auth.AuthSession do
     timestamps(type: :utc_datetime_usec)
   end
 
+  @doc "计算会话和刷新令牌共用的空闲到期时间，最迟到绝对到期时刻。"
+  def idle_deadline(now, refresh_expires_at) do
+    idle_deadline = DateTime.add(now, 86_400, :second)
+
+    if DateTime.before?(idle_deadline, refresh_expires_at),
+      do: idle_deadline,
+      else: refresh_expires_at
+  end
+
   def changeset(session, attrs) do
     session
     |> cast(attrs, [

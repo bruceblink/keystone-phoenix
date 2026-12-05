@@ -14,6 +14,7 @@ defmodule KeystonePhoenixWeb.Live.LoginPanelNavigation do
   alias KeystonePhoenixWeb.Live.AdminPages.Navigation
   alias KeystonePhoenixWeb.Live.AdminPages.Pagination
   alias KeystonePhoenixWeb.Live.AdminSupport
+  alias KeystonePhoenixWeb.LiveViewSessionController
 
   # 已登录的 URL 只能选择当前会话可访问的面板；拒绝时清除原查询条件。
   def handle_params(params, uri, socket) do
@@ -30,9 +31,44 @@ defmodule KeystonePhoenixWeb.Live.LoginPanelNavigation do
     end
   end
 
-  # 登录成功后保留获准的原面板；默认首页和无权地址改到第一个可访问面板。
-  def restore_after_login(socket, uri) do
+  @doc "新登录保存浏览器会话，并恢复原深链接或安排 ForgeLab 回调。"
+  def after_login(
+        {:noreply, %{assigns: %{current_user: user}} = socket},
+        %{assigns: %{current_user: nil}}
+      )
+      when is_map(user) do
+    uri = socket.assigns.current_uri
     params = URI.parse(uri).query |> then(&URI.decode_query(&1 || ""))
+    credential = LiveViewSessionController.cookie_exchange(socket, socket.assigns.refresh_token)
+    payload = %{"refreshToken" => credential}
+
+    case forgelab_bridge_path(params["forgelab_origin"]) do
+      {:ok, path} ->
+        # 此路径由浏览器在 Cookie 保存成功后打开。
+        {:noreply, persist_session(socket, Map.put(payload, "returnTo", path))}
+
+      :error ->
+        socket |> persist_session(payload) |> restore_after_login(uri, params)
+    end
+  end
+
+  def after_login(result, _previous_socket), do: result
+
+  defp persist_session(socket, payload),
+    do:
+      Phoenix.LiveView.push_event(socket, "persist-liveview-session", payload, dispatch: :before)
+
+  # 登录窗口只接受配置中登记的来源，回调地址始终是本站路径。
+  defp forgelab_bridge_path(origin) do
+    allowed_origins = Application.get_env(:keystone_phoenix, :cors_allowed_origins, [])
+
+    if is_binary(origin) and origin in allowed_origins,
+      do: {:ok, "/forgelab/session?" <> URI.encode_query(%{"target_origin" => origin})},
+      else: :error
+  end
+
+  # 默认首页和无权地址回到第一个可访问面板。
+  defp restore_after_login(socket, uri, params) do
     requested_panel = Navigation.panel_for_path(uri)
     panel = Navigation.authorized_panel(socket.assigns.panel_access, requested_panel)
 

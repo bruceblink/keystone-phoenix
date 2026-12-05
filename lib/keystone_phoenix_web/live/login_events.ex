@@ -2,9 +2,9 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
   @moduledoc "认证相关 LiveView 事件，包括登录 MFA 和敏感操作的 step-up。"
 
   import Phoenix.Component, only: [assign: 2]
-  import Phoenix.LiveView, only: [push_event: 3]
 
   alias KeystonePhoenix.Auth
+  alias KeystonePhoenix.Auth.BrowserSession
   alias KeystonePhoenix.Auth.Captcha
   alias KeystonePhoenix.Auth.LoginLimiter
   alias KeystonePhoenix.Auth.Mfa
@@ -14,39 +14,8 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
   alias KeystonePhoenixWeb.Live.AdminSupport
   alias KeystonePhoenixWeb.Live.Authentication
   alias KeystonePhoenixWeb.Live.InitialPasswordEvents
-  alias KeystonePhoenixWeb.Live.LoginPanelNavigation
   alias KeystonePhoenixWeb.LoginNotifications
-
-  # 登录事件不会触发 handle_params；只恢复已完成服务端读取闭环的页面。
-  def restore_route_after_login(
-        {:noreply, %{assigns: %{current_user: user}} = socket},
-        %{assigns: %{current_user: nil}}
-      )
-      when is_map(user) do
-    uri = socket.assigns[:current_uri] || "/"
-
-    case forgelab_bridge_path(uri) do
-      {:ok, path} -> {:noreply, Phoenix.LiveView.redirect(socket, to: path)}
-      :error -> LoginPanelNavigation.restore_after_login(socket, uri)
-    end
-  end
-
-  def restore_route_after_login(result, _previous_socket), do: result
-
-  # ForgeLab 登录窗口只允许回到已登记的 HTTPS 来源，避免登录成功后形成开放重定向。
-  defp forgelab_bridge_path(uri) when is_binary(uri) do
-    params = URI.parse(uri).query |> then(&URI.decode_query(&1 || ""))
-    origin = params["forgelab_origin"]
-    allowed_origins = Application.get_env(:keystone_phoenix, :cors_allowed_origins, [])
-
-    if is_binary(origin) and origin in allowed_origins do
-      {:ok, "/forgelab/session?" <> URI.encode_query(%{"target_origin" => origin})}
-    else
-      :error
-    end
-  end
-
-  defp forgelab_bridge_path(_uri), do: :error
+  alias KeystonePhoenixWeb.LiveViewSessionController
 
   def handle_login(%{"username" => username, "password" => password} = params, socket, remote_ip) do
     username = String.trim(username)
@@ -73,27 +42,33 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
   def handle_login(_params, socket, _remote_ip),
     do: {:noreply, assign(socket, login_error: "请输入用户名和密码")}
 
-  @doc "从加密 Cookie 恢复已存在的 LiveView 会话。"
+  @doc "初始页面显示恢复状态，连接后使用加密 Cookie 核验现有会话。"
   def restore_from_session(socket, session) do
-    key = KeystonePhoenixWeb.LiveViewSessionController.session_key()
+    token = Map.get(session, LiveViewSessionController.session_key())
 
-    case Map.get(session, key) do
-      token when is_binary(token) and token != "" -> restore_existing_session(socket, token)
-      _ -> {:ok, socket}
+    cond do
+      not is_binary(token) or token == "" -> {:ok, socket}
+      Phoenix.LiveView.connected?(socket) -> restore_existing_session(socket, token)
+      true -> {:ok, assign(socket, restoring_session: true)}
     end
   end
 
   defp restore_existing_session(socket, refresh_token) do
-    with {:ok, tokens} <- Auth.refresh(refresh_token),
-         {:ok, user} <- Auth.authenticate_access_token(tokens.token) do
-      {:ok, authenticated_socket(socket, user.username, tokens)}
-    else
-      # 临时数据库故障可能在下一次连接恢复，保留 Cookie 中的刷新令牌。
-      {:error, :unavailable} ->
-        {:ok, assign(socket, login_error: "认证会话暂不可用，请稍后重试")}
+    case BrowserSession.restore(refresh_token) do
+      {:ok, %{user: user, token: token}} ->
+        tokens = %{
+          current_user: Auth.current_login_user(user),
+          token: token,
+          refresh_token: refresh_token
+        }
 
-      _ ->
-        {:ok, push_event(socket, "clear-liveview-session", %{})}
+        {:ok, assign_authenticated_session(socket, user.username, tokens)}
+
+      {:error, :unavailable} ->
+        {:ok, assign(socket, login_error: "认证会话暂不可用，请刷新后重试")}
+
+      {:error, :invalid_refresh_token} ->
+        {:ok, socket}
     end
   end
 
@@ -417,9 +392,13 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
      )}
   end
 
-  # 登录和登录 MFA 共用同一条会话初始化路径，避免两种认证结果产生不同的面板数据。
-  def authenticated_socket(socket, username, tokens) do
+  # 新登录写入登录日志。刷新只恢复已有会话的页面数据。
+  defp authenticated_socket(socket, username, tokens) do
     Log.record_login_event(username, 1, "登录成功")
+    assign_authenticated_session(socket, username, tokens)
+  end
+
+  defp assign_authenticated_session(socket, username, tokens) do
     current_user = Map.get(tokens.current_user, "userInfo", tokens.current_user)
     permissions = Map.get(tokens.current_user, "permissions", [])
 
@@ -442,7 +421,6 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
     panel_access = AdminSupport.panel_access(permissions, current_user)
 
     socket
-    |> push_event("persist-liveview-session", %{"refreshToken" => tokens.refresh_token})
     |> LoginNotifications.cancel()
     |> assign(
       username: username,
@@ -486,7 +464,16 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       notifications_user_id: Map.get(current_user, "userId") || Map.get(current_user, :user_id),
       notifications_unread_count: 0,
       in_app_notifications: [],
-      active_modal: nil,
+      active_modal: nil
+    )
+    |> assign_dashboard_data(dashboard)
+    |> load_initial_monitor()
+    |> LoginNotifications.refresh()
+  end
+
+  # 新登录和已有会话恢复共用面板数据初始化。
+  defp assign_dashboard_data(socket, dashboard) do
+    assign(socket,
       user_rows: dashboard.user_rows,
       user_total: dashboard[:user_total] || length(dashboard.user_rows),
       dept_rows: dashboard.dept_rows,
@@ -551,15 +538,13 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       log_feedback: nil,
       user_form: AdminSupport.empty_user_form(),
       user_feedback: nil,
-      profile_form: current_user,
+      profile_form: socket.assigns.current_user,
       password_form: AdminSupport.empty_password_form(),
       profile_loaded: false,
       profile_feedback: nil,
       monitor_loading: false,
       monitor_initial_error: nil
     )
-    |> load_initial_monitor()
-    |> LoginNotifications.refresh()
   end
 
   # 登录成功后立即读取默认监控面板，失败时保留可重试状态。

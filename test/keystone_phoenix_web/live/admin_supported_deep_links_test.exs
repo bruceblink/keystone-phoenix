@@ -10,7 +10,7 @@ defmodule KeystonePhoenixWeb.AdminSupportedDeepLinksTest do
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Role.SysRole
   alias KeystonePhoenix.User.SysUser
-  alias KeystonePhoenixWeb.Live.LoginEvents
+  alias KeystonePhoenixWeb.Live.LoginPanelNavigation
   alias KeystonePhoenixWeb.Live.AdminPages.OrganizationFilters
   alias KeystonePhoenixWeb.LiveAuthenticationTestSupport, as: LiveSupport
 
@@ -208,7 +208,7 @@ defmodule KeystonePhoenixWeb.AdminSupportedDeepLinksTest do
 
     try do
       assert {:noreply, failed_socket} =
-               LoginEvents.restore_route_after_login({:noreply, menu_socket}, previous_socket)
+               LoginPanelNavigation.after_login({:noreply, menu_socket}, previous_socket)
 
       assert failed_socket.assigns.menu_rows == []
       assert failed_socket.assigns.menu_feedback

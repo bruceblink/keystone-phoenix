@@ -16,6 +16,7 @@ defmodule KeystonePhoenixWeb.Live.LoginState do
       password: "keystone",
       login_error: nil,
       login_notice: nil,
+      restoring_session: false,
       initial_password_required: false,
       initial_password_error: nil,
       login_confirm_open: false,

@@ -183,7 +183,7 @@ defmodule KeystonePhoenix.Auth do
          session_id: session_id,
          client_id: claims["client_id"],
          # 将已验证 access token ID 交给 LiveView 的近期认证检查，绑定当前会话版本。
-         access_token_id: claims["jti"],
+         access_token_id: Token.session_access_token_id(claims),
          authentication_level: claims["aal"],
          amr: claims["amr"]
        }}
@@ -200,7 +200,7 @@ defmodule KeystonePhoenix.Auth do
          {:ok, user_id} <- parse_user_id(claims["sub"]),
          session_id when is_binary(session_id) <- claims["sid"],
          client_id when is_binary(client_id) <- claims["client_id"],
-         access_token_id when is_binary(access_token_id) <- claims["jti"],
+         access_token_id when is_binary(access_token_id) <- Token.session_access_token_id(claims),
          {:ok, user} <- User.get_user(user_id),
          true <- Session.active_access?(user_id, access_token_id),
          {:ok, verification} <-
@@ -432,7 +432,7 @@ defmodule KeystonePhoenix.Auth do
   def authenticate_access_token(token) do
     with {:ok, claims} <- Token.verify(token, Token.access_type()),
          {:ok, user_id} <- parse_user_id(claims["sub"]),
-         access_token_id when is_binary(access_token_id) <- claims["jti"],
+         access_token_id when is_binary(access_token_id) <- Token.session_access_token_id(claims),
          permission_version when is_integer(permission_version) <- claims["permission_version"],
          true <- Session.active_access?(user_id, access_token_id),
          {:ok, user} <- User.get_user(user_id),

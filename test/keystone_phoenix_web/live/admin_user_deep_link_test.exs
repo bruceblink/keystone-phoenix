@@ -11,7 +11,7 @@ defmodule KeystonePhoenixWeb.AdminUserDeepLinkTest do
   alias KeystonePhoenix.Post.SysPost
   alias KeystonePhoenix.Role.SysRole
   alias KeystonePhoenix.User.SysUser
-  alias KeystonePhoenixWeb.Live.LoginEvents
+  alias KeystonePhoenixWeb.Live.LoginPanelNavigation
   alias KeystonePhoenixWeb.Live.AdminEvents.Accounts
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
 
@@ -62,7 +62,7 @@ defmodule KeystonePhoenixWeb.AdminUserDeepLinkTest do
 
     try do
       assert {:noreply, failed_socket} =
-               LoginEvents.restore_route_after_login({:noreply, socket}, previous_socket)
+               LoginPanelNavigation.after_login({:noreply, socket}, previous_socket)
 
       assert failed_socket.assigns.active_panel == "users"
       assert failed_socket.assigns.current_uri == original_uri

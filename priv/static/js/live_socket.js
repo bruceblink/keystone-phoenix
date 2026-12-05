@@ -75,23 +75,60 @@ const nativeConfirmDialog = (closeEvent) => ({
 const Hooks = {
   LiveViewAuth: {
     mounted() {
-      this.handleEvent("persist-liveview-session", async ({ refreshToken }) => {
-        if (!refreshToken) return;
-        await fetch("/auth/liveview-session", {
-          method: "POST",
+      this.notice = this.el.querySelector("[role='status']");
+      this.retryButton = this.el.querySelector("button");
+      this.sessionRequests = Promise.resolve();
+      this.retryButton.onclick = () => this.saveSession(this.pendingSession);
+      this.handleEvent("persist-liveview-session", (session) => this.saveSession(session));
+      this.handleEvent("clear-liveview-session", () => {
+        this.pendingSession = null;
+        this.el.hidden = true;
+        this.sessionRequests = this.sessionRequests
+          .then(() => this.sessionRequest("DELETE"))
+          .catch(() => {});
+      });
+    },
+    saveSession(session) {
+      this.pendingSession = session;
+      this.notice.textContent = "正在保存登录状态…";
+      this.retryButton.hidden = true;
+      this.el.hidden = false;
+
+      // 等 Cookie 写入后再跳转。退出与同页重新登录按顺序更新同一 Cookie。
+      this.sessionRequests = this.sessionRequests.then(async () => {
+        if (this.pendingSession !== session) return;
+        try {
+          await this.sessionRequest("POST", session.refreshToken);
+          if (this.pendingSession !== session) return;
+          this.pendingSession = null;
+          this.el.hidden = true;
+          if (session.returnTo) window.location.assign(session.returnTo);
+        } catch {
+          if (this.pendingSession !== session) return;
+          this.notice.textContent = "无法保存登录状态。请重试，或刷新后重新登录。";
+          this.retryButton.hidden = false;
+        }
+      });
+    },
+    async sessionRequest(method, refreshToken) {
+      // 超时后显示重试操作，避免网络故障让页面一直等待 Cookie 写入。
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const response = await fetch("/auth/liveview-session", {
+          method,
           credentials: "same-origin",
+          redirect: "error",
+          keepalive: true,
+          signal: controller.signal,
           headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-          body: JSON.stringify({ refreshToken })
+          body: refreshToken ? JSON.stringify({ refreshToken }) : undefined
         });
-      });
-      this.handleEvent("clear-liveview-session", async () => {
-        await fetch("/auth/liveview-session", {
-          method: "DELETE",
-          credentials: "same-origin",
-          headers: { "x-csrf-token": csrfToken }
-        });
-      });
-    }
+        if (!response.ok) throw new Error("LiveView session update failed");
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
   },
   UserDeleteDialog: nativeConfirmDialog("close-user-delete"),
   JobDeleteDialog: nativeConfirmDialog("close-modal"),

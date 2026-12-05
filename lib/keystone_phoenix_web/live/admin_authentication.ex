@@ -7,6 +7,9 @@ defmodule KeystonePhoenixWeb.Live.AdminAuthentication do
   @doc "撤销刷新令牌并将 LiveView 返回登录状态。"
   def expire_authentication(socket, message) do
     Auth.logout(socket.assigns.refresh_token)
-    Authentication.expire(socket, message)
+
+    socket
+    |> Phoenix.LiveView.push_event("clear-liveview-session", %{})
+    |> Authentication.expire(message)
   end
 end

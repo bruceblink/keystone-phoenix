@@ -72,6 +72,39 @@ defmodule KeystonePhoenix.Auth.Token do
         amr_override
       )
       when token_type in [@access_type, @refresh_type] do
+    sign(
+      user,
+      token_type,
+      session_id,
+      ttl_override,
+      authentication_level,
+      client_id,
+      amr_override,
+      %{}
+    )
+  end
+
+  @doc "为浏览器签发独立的 AAL1 access token，绑定当前会话的访问令牌版本。"
+  def issue_browser_access(user, session) do
+    sign(user, @access_type, session.id, nil, "AAL1", session.client_id, nil, %{
+      "session_access_token_id" => session.access_token_id
+    })
+  end
+
+  @doc "返回已经验签的访问令牌所绑定的会话版本。"
+  def session_access_token_id(claims),
+    do: Map.get(claims, "session_access_token_id", claims["jti"])
+
+  defp sign(
+         user,
+         token_type,
+         session_id,
+         ttl_override,
+         authentication_level,
+         client_id,
+         amr_override,
+         extra_claims
+       ) do
     now = System.system_time(:second)
     ttl = token_ttl(token_type, ttl_override)
     jti = KeystonePhoenix.Identity.v7()
@@ -97,6 +130,7 @@ defmodule KeystonePhoenix.Auth.Token do
       "exp" => now + ttl
     }
 
+    claims = Map.merge(claims, extra_claims)
     claims = if is_binary(session_id), do: Map.put(claims, "sid", session_id), else: claims
 
     token =

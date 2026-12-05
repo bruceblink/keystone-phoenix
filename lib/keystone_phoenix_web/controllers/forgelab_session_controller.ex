@@ -2,9 +2,10 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
   use KeystonePhoenixWeb, :controller
 
   alias KeystonePhoenix.Auth
+  alias KeystonePhoenix.Auth.BrowserSession
   alias KeystonePhoenix.ForgeLab.Access
+  alias KeystonePhoenixWeb.LiveViewSessionController
 
-  @session_key "liveview_refresh_token"
   @message_type "keystone-forgelab-session"
 
   @doc "通过受控跨窗口消息把当前 Keystone 会话交给 ForgeLab。"
@@ -19,10 +20,11 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
   end
 
   defp session_message(conn, "logout", target_origin) do
-    refresh_token = get_session(conn, @session_key)
-    Auth.logout(refresh_token)
+    key = LiveViewSessionController.session_key()
+    Auth.logout(get_session(conn, key))
 
-    {:ok, configure_session(conn, drop: true),
+    # 退出共享会话时保留打开页面使用的 CSRF 状态。
+    {:ok, delete_session(conn, key),
      %{
        "type" => @message_type,
        "authenticated" => false,
@@ -32,7 +34,7 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
   end
 
   defp session_message(conn, _action, target_origin) do
-    case get_session(conn, @session_key) do
+    case get_session(conn, LiveViewSessionController.session_key()) do
       refresh_token when is_binary(refresh_token) and refresh_token != "" ->
         refreshed_message(conn, refresh_token, target_origin)
 
@@ -48,15 +50,15 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
   end
 
   defp refreshed_message(conn, refresh_token, target_origin) do
-    with {:ok, tokens} <- Auth.refresh(refresh_token),
-         {:ok, user} <- Auth.authenticate_access_token(tokens.token) do
-      {:ok, put_session(conn, @session_key, tokens.refresh_token),
+    # ForgeLab 与管理台共用浏览器会话，回调只签发短期访问令牌。
+    with {:ok, %{user: user, token: token}} <- BrowserSession.restore(refresh_token) do
+      {:ok, conn,
        %{
          "type" => @message_type,
          "authenticated" => true,
          "status" => "authenticated",
          "targetOrigin" => target_origin,
-         "accessToken" => tokens.token,
+         "accessToken" => token,
          "access" => Access.for_user(user)
        }}
     else
