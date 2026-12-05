@@ -146,6 +146,21 @@ defmodule KeystonePhoenix.UploadTest do
     Enum.each(paths, &File.rm!/1)
   end
 
+  test "profile path resolution requires each directory to be a separate segment" do
+    base_dir = Application.fetch_env!(:keystone_phoenix, :file_base_dir)
+    directory = Path.join([base_dir, "upload", @owner_id, "reports"])
+    File.mkdir_p!(directory)
+    report = Path.join(directory, "report.txt")
+    File.write!(report, "report")
+
+    # 路由传入的单个路径段只能对应文件系统中的一个名称。
+    assert {:ok, ^report} =
+             Upload.resolve_profile_path(["upload", @owner_id, "reports", "report.txt"])
+
+    assert {:error, :not_found} =
+             Upload.resolve_profile_path(["upload", @owner_id, "reports/report.txt"])
+  end
+
   defp temporary_file(filename, content) do
     path =
       Path.join(

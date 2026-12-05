@@ -181,6 +181,7 @@ defmodule KeystonePhoenixWeb.ResourceScopeControllerTest do
     owner_response = get(authorized(build_conn(), owner_token), url)
     assert owner_response.status == 200
     assert owner_response.resp_body == "owner profile file"
+    assert get_resp_header(owner_response, "cache-control") == ["private, no-store"]
 
     other_response = get(authorized(build_conn(), other_token), url)
     assert other_response.status == 403

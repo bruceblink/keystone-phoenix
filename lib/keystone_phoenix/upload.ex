@@ -210,16 +210,23 @@ defmodule KeystonePhoenix.Upload do
   @spec resolve_profile_path(list()) :: {:ok, String.t()} | {:error, :not_found}
   def resolve_profile_path(path_segments) when is_list(path_segments) do
     root = Path.expand(base_dir())
-    path = Path.expand(Path.join([root | path_segments]))
 
-    if path != root and String.starts_with?(path, root <> "/") and File.regular?(path) do
+    with true <- Enum.all?(path_segments, &profile_path_segment?/1),
+         path <- Path.expand(Path.join([root | path_segments])),
+         true <- String.starts_with?(path, root <> "/") and File.regular?(path) do
       {:ok, path}
     else
-      {:error, :not_found}
+      false -> {:error, :not_found}
     end
   end
 
   def resolve_profile_path(_path_segments), do: {:error, :not_found}
+
+  # 路由解码后的每段只对应一个目录或文件名，保证公开头像和私有上传的目录边界。
+  defp profile_path_segment?(segment) do
+    is_binary(segment) and segment not in ["", ".", ".."] and
+      not String.contains?(segment, ["/", "\\", "\0"])
+  end
 
   defp base_dir do
     Application.get_env(:keystone_phoenix, :file_base_dir, "uploads")

@@ -25,7 +25,9 @@ defmodule KeystonePhoenixWeb.ResourceControllerTest do
     File.write!(Path.join(directory, "avatar/public.png"), <<0x89, "PNG", 0x0D, 0x0A>>)
     File.write!(Path.join(directory, "download/private.txt"), "private")
 
-    assert get(build_conn(), "/profile/avatar/public.png").status == 200
+    avatar = get(build_conn(), "/profile/avatar/public.png")
+    assert avatar.status == 200
+    assert get_resp_header(avatar, "cache-control") == ["public, max-age=31536000"]
 
     response = get(conn, "/profile/download/private.txt")
     assert response.status == 401
@@ -48,6 +50,7 @@ defmodule KeystonePhoenixWeb.ResourceControllerTest do
 
     assert owner_response.status == 200
     assert owner_response.resp_body == "private"
+    assert get_resp_header(owner_response, "cache-control") == ["private, no-store"]
 
     other_conn =
       Plug.Conn.assign(
@@ -75,5 +78,22 @@ defmodule KeystonePhoenixWeb.ResourceControllerTest do
       })
 
     assert traversal_response.status == 404
+  end
+
+  test "owner images retain their content type and disallow caching", %{directory: directory} do
+    upload_dir = Path.join(directory, "upload/#{@owner_id}")
+    File.mkdir_p!(upload_dir)
+    image = <<0x89, "PNG", 0x0D, 0x0A>>
+    File.write!(Path.join(upload_dir, "report.png"), image)
+
+    # 通用上传可包含图片，读取时也必须保留所有者资源的缓存策略。
+    conn =
+      Plug.Test.conn(:get, "/profile/upload/#{@owner_id}/report.png")
+      |> assign(:current_user, %{user_id: @owner_id})
+      |> ResourceController.show(%{"path" => ["upload", @owner_id, "report.png"]})
+
+    assert response(conn, 200) == image
+    assert ["image/png" <> _] = get_resp_header(conn, "content-type")
+    assert get_resp_header(conn, "cache-control") == ["private, no-store"]
   end
 end

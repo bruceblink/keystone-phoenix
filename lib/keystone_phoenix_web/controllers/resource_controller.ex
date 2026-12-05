@@ -48,20 +48,13 @@ defmodule KeystonePhoenixWeb.ResourceController do
   def show(conn, _params), do: send_resp(conn, :not_found, "Not found")
 
   defp owner_scoped_path(["upload", owner | rest]) when rest != [] do
-    if Enum.any?(rest, &unsafe_segment?/1) do
-      :error
-    else
-      case Params.parse_uuid(owner) do
-        {:ok, owner_id} -> {:ok, owner_id, ["upload", owner | rest]}
-        :error -> :error
-      end
+    case Params.parse_uuid(owner) do
+      {:ok, owner_id} -> {:ok, owner_id, ["upload", owner | rest]}
+      :error -> :error
     end
   end
 
   defp owner_scoped_path(_path), do: :error
-
-  defp unsafe_segment?(segment),
-    do: segment in [".", ".."] or String.contains?(to_string(segment), ["\\", "\0"])
 
   defp owner_allowed?(principal, owner_id) when is_map(principal) do
     Authz.resource_scope_allowed?(principal, :owned, %{owner_id: owner_id})
@@ -73,7 +66,11 @@ defmodule KeystonePhoenixWeb.ResourceController do
     case Upload.resolve_profile_path(path) do
       {:ok, file} ->
         extension = file |> Path.extname() |> String.trim_leading(".") |> String.downcase()
-        send_file_response(conn, file, extension in @image_extensions)
+
+        # 每次读取所有者文件都要通过授权，图片也采用同一缓存策略。
+        conn
+        |> put_resp_header("cache-control", "private, no-store")
+        |> send_file_response(file, extension in @image_extensions)
 
       {:error, :not_found} ->
         send_resp(conn, :not_found, "Not found")
@@ -84,7 +81,6 @@ defmodule KeystonePhoenixWeb.ResourceController do
     conn
     |> put_resp_content_type(MIME.from_path(file))
     |> put_resp_header("x-content-type-options", "nosniff")
-    |> put_resp_header("cache-control", "public, max-age=31536000")
     |> send_file(200, file)
   end
 
