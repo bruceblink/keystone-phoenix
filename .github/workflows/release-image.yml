@@ -98,29 +98,25 @@ jobs:
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          previous="$(git tag --sort=-version:refname --list 'v*' | grep -v "^${GITHUB_REF_NAME}$" | head -n 1 || true)"
-          {
-            echo "keystone-phoenix ${GITHUB_REF_NAME#v}"
-            if [[ -n "${previous}" ]]; then
-              echo "对比范围：${previous}..${GITHUB_REF_NAME}"
-            fi
-            echo "镜像：ghcr.io/${GITHUB_REPOSITORY}:${GITHUB_REF_NAME#v}"
-            echo "镜像摘要：${IMAGE_DIGEST}"
-            echo ""
-            echo "🚀 新功能 / Features"
-            git log --format='- %s' ${previous:+"${previous}.."}${GITHUB_REF_NAME} --grep='^feat' || true
-            echo ""
-            echo "🐛 问题修复 / Bug Fixes"
-            git log --format='- %s' ${previous:+"${previous}.."}${GITHUB_REF_NAME} --grep='^fix' || true
-            echo ""
-            echo "🧰 维护、文档与测试 / Maintenance, Docs & Tests"
-            git log --format='- %s' ${previous:+"${previous}.."}${GITHUB_REF_NAME} --grep='^\(chore\|docs\|test\|ci\|build\|refactor\)' || true
-          } > release-notes.md
+          version="${GITHUB_REF_NAME#v}"
+          # 从标签对应的变更日志提取正文，随后附上本次构建的镜像摘要。
+          awk -v heading="## Keystone Phoenix ${version}" '
+            /^(#|##) / { if (found) exit; found = ($0 == heading) }
+            found { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md > release-notes.md
+          printf '\n镜像 `ghcr.io/%s:%s`\n\n镜像摘要 `%s`\n' \
+            "${GITHUB_REPOSITORY}" "${version}" "${IMAGE_DIGEST}" >> release-notes.md
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "Keystone Phoenix ${GITHUB_REF_NAME#v}" \
-            --notes-file release-notes.md
+          title="Keystone Phoenix ${GITHUB_REF_NAME#v}"
+          # Release 已存在时更新正文；新建时核验远端 Git 标签已经存在。
+          if gh release view "${GITHUB_REF_NAME}" --json tagName >/dev/null 2>&1; then
+            gh release edit "${GITHUB_REF_NAME}" --title "${title}" --notes-file release-notes.md
+          else
+            gh release create "${GITHUB_REF_NAME}" --verify-tag \
+              --title "${title}" --notes-file release-notes.md
+          fi

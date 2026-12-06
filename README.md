@@ -21,21 +21,14 @@ The dependency versions are locked in [`mix.lock`](mix.lock). `mix.exs` keeps
 the compatible minor version ranges so security and patch releases can be
 updated with the normal Mix workflow.
 
-Phoenix `v1.0.0` 已发布。正式镜像 Release smoke 已通过，发布记录见
-[GitHub Release](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.0.0)。
-镜像为 `ghcr.io/bruceblink/keystone-phoenix:1.0.0`，digest 为
-`sha256:156ca9c62a0ef5882e681aaa0975fc39d46a7527f0b0c1c21c7d24ec8b146f2a`。
-发布验收记录见 [`docs/1.0-release-candidate.md`](docs/1.0-release-candidate.md)。
+Phoenix `v1.1.0` 的版本镜像为 `ghcr.io/bruceblink/keystone-phoenix:1.1.0`。
+镜像摘要见 [GitHub Release](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.0)，升级步骤见 [部署手册](docs/04-deployment-runbook.md)。
 
-## 1.0.0 生产配套
+## 管理界面与前端接入
 
-Phoenix 只提供管理后台后端，不能单独作为完整的生产管理系统运行。生产部署必须将 Phoenix 与同一版本的 [Keystone Admin Web](https://github.com/bruceblink/keystone-admin-web) 绑定：
+Phoenix 提供 `/api/v1`、LiveView 管理页面、数据库迁移和运行时能力。部署后可从 `/` 打开内置管理页面。使用独立的 [Keystone Admin Web](https://github.com/bruceblink/keystone-admin-web) 时，将前端 API 代理或基地址指向选定的后端，再核验登录、接口、权限、通知、查询、写操作和窄屏布局。
 
-- 标准组合为 `admin-web v1.0.0 + Phoenix v1.0.0`。admin-web 提供管理页面，Phoenix 提供 `/api/v1` 服务、LiveView 页面、数据库迁移和运行时能力。
-- `admin-web v1.0.0 + Native v1.0.0` 是可替换的后端组合。切换前必须重新完成接口、权限、错误码、登录、通知、查询、写操作和窄屏布局验收。
-- 只部署 Phoenix 而不部署 admin-web，或将 Phoenix 与未验收的前端构建包混用，均不满足生产发布条件。
-
-前端 API 代理或 API 基地址必须指向选定的 Phoenix 服务。前端构建包、Phoenix 镜像和 PostgreSQL 迁移必须来自同一发布验收批次。Native 1.0 发布后只维护缺陷、安全问题和依赖兼容性，新增业务功能主要进入 Phoenix 主线。
+原有三端 `v1.0.0` 配套结果见 [1.0 发布验收记录](docs/1.0-release-candidate.md)。
 
 ## Local development
 
@@ -61,26 +54,27 @@ mix ecto.rollback
 MIX_ENV=prod mix release
 ```
 
-生产镜像由 GitHub Actions 发布工作流构建。开发机不构建生产镜像。正式
-`vX.Y.Z` 标签发布后，使用 CI 构建的镜像执行迁移并启动服务：
+生产镜像由 GitHub Actions 发布工作流构建。准备 [部署手册](docs/04-deployment-runbook.md) 中的运行环境后，使用对应版本的镜像执行迁移并启动服务。
 
 ```bash
-docker pull ghcr.io/bruceblink/keystone-phoenix:1.0.0
-docker run --rm --env-file .env --entrypoint /app/bin/migrate ghcr.io/bruceblink/keystone-phoenix:1.0.0
-docker run --rm --env-file .env -p 4000:4000 ghcr.io/bruceblink/keystone-phoenix:1.0.0 start
+image=ghcr.io/bruceblink/keystone-phoenix:1.1.0
+docker pull "$image"
+docker run --rm --env-file .env --entrypoint /app/bin/migrate "$image"
+docker run -d --name keystone-phoenix --env-file .env -p 4000:4000 \
+  -v keystone_resources:/var/lib/keystone/resources "$image" start
 ```
 
 GitHub Actions 只为稳定语义版本标签发布
 `ghcr.io/bruceblink/keystone-phoenix`。镜像使用不带 `v` 的 `X.Y.Z` 标签，例如
-`1.0.0`，不创建分支、提交、`latest` 或带 `v` 的别名。工作流会校验 Git 标签，构建并签名镜像，生成 SBOM 和 provenance，执行远端 smoke，并创建 GitHub Release。BuildKit 层使用 GitHub Actions 缓存。
+`1.1.0`。工作流会校验 Git 标签，构建并签名镜像，生成 SBOM 和 provenance，执行镜像验收，并创建 GitHub Release。BuildKit 层使用 GitHub Actions 缓存。
 
 ## Fly.io 自动部署
 
-`.github/workflows/test.yml` 的 `deploy-fly` 作业会在 `main` 分支的测试作业成功后，使用通过测试的提交部署到 Fly.io。部署读取仓库中的 `fly.toml`，使用远程构建器和单台 `shared-cpu-1x` 机器。
+`.github/workflows/test.yml` 的 `deploy-fly` 作业在 `main` 分支通过测试后部署到 Fly.io。作业使用 `flyctl 0.5.27` 校验 `fly.toml`，再通过远程构建器构建同一提交。Fly.io 在应用启动前执行数据库迁移。
 
 当前正式入口为 `https://dash.likanug.top`。生产配置通过 `PHX_HOST` 和 `PHX_ALLOWED_HOSTS` 限制入口主机名，Fly 默认的 `keystone-phoenix.fly.dev` 会返回 `404`。Cloudflare DNS 使用指向 Fly Anycast IPv6 的 AAAA 记录，应用不分配专用 IPv4。
 
-当前 Fly 运行配置使用新加坡单节点 `shared-cpu-1x`、512MB 内存和 5GB 加密卷。卷挂载到 `/var/lib/keystone/resources`，用于保存头像和普通上传文件。最小运行实例设为 1，确保定时任务调度器持续运行。按当前 Fly 价格，连续运行的机器约 $3.32/月，5GB 卷约 $0.75/月，预计基础资源约 $4.07/月；快照前 10GB/月免收快照存储费。实际账单还会受到出口流量和其他账户资源影响。该配置适合单节点低成本运行，不提供跨节点文件复制。
+当前 Fly 运行配置使用新加坡单节点 `shared-cpu-1x`、512MB 内存和 5GB 加密卷。卷挂载到 `/var/lib/keystone/resources`，用于保存头像和普通上传文件。最小运行实例设为 1，确保定时任务调度器持续运行。
 
 Fly readiness check 使用 `/api/v1/health/ready`，会检查 PostgreSQL、ETS 和文件目录，并通过 `Host: dash.likanug.top` 发送请求。上传目录持久化检查可以使用 `fly volumes list --app keystone-phoenix` 和一次受控的 `fly machine restart` 完成。
 
@@ -215,6 +209,8 @@ source file is kept at 600 lines or fewer and the limit is checked by CI.
 ## 页面和接口验收
 
 LiveView 管理壳从 `/` 登录页进入，使用侧边导航访问运行监控、用户、角色、部门、岗位、菜单与权限、API Key、接口文档、配置、字典、通知、登录日志、操作审计、定时任务和个人资料。通知铃铛只显示当前用户的站内通知，点击列表项后显示通知详情。
+
+操作审计记录业务写入、导入、导出和手动任务执行等已登记操作。列表显示操作人、业务动作、目标资源 ID、来源和操作结果。普通查询和调度器空轮询不写入操作审计，定时任务的执行结果在任务日志中查看。旧授权记录仍可查询，并标记为“旧版授权检查”。
 
 JSON API 统一使用 `/api/v1` 前缀和 `{success, data, message, error}` 响应结构。登录和刷新使用 `data.accessToken`、`data.refreshToken`，API Key 只在创建或轮换响应中返回明文。业务错误使用唯一业务错误码，HTTP 状态码保持接口约定不变。
 

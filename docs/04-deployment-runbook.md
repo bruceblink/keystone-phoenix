@@ -1,4 +1,4 @@
-# Keystone Phoenix 0.3.0 部署手册
+# Keystone Phoenix 部署手册
 
 本文用于验证 release image、初始化 PostgreSQL 和执行回滚前检查。生产 secret 只通过环境变量或 secret manager 注入，不写入仓库。
 
@@ -6,7 +6,15 @@
 
 当前生产应用运行在新加坡单节点。Machine 使用 `shared-cpu-1x`、512MB 内存和 512MB swap，上传目录挂载到 5GB 加密 Fly Volume `keystone_resources`。卷区域必须与 Machine 区域一致，当前区域为 `sin`。
 
-按当前 Fly 价格，512MB 共享 CPU 机器约 $3.32/月，5GB 卷约 $0.75/月，基础资源预计约 $4.07/月。快照前 10GB/月免收快照存储费。当前最小运行实例为 1，定时任务调度器可以持续轮询。单卷只绑定一个 Machine，不提供跨节点复制。
+最小运行实例为 1，定时任务调度器可以持续轮询。单卷绑定一台 Machine。机器、卷和快照费用以 [Fly.io 价格](https://fly.io/docs/about/pricing/) 为准。
+
+`main` 的自动部署作业使用 `flyctl 0.5.27` 和 Fly.io 远程构建器。已有部署权限时，可以从通过验收的提交手动执行同一套命令。`fly.toml` 中的 `release_command` 会在更新 Machine 前执行 Ecto 迁移。迁移失败时，Fly.io 停止本次部署。
+
+```bash
+flyctl version
+flyctl config validate --config fly.toml
+flyctl deploy --config fly.toml --remote-only --ha=false --yes
+```
 
 部署后检查资源配置：
 
@@ -20,10 +28,11 @@ curl --fail https://dash.likanug.top/api/v1/health/ready
 
 ## 构建和迁移
 
-生产镜像由 GitHub Actions 的正式版本工作流构建并发布。不要在本机执行生产 Docker 构建。创建并推送 `vX.Y.Z` 标签后，先从 GHCR 拉取与标签对应的无 `v` 镜像：
+GitHub Actions 为正式版本标签构建并发布 GHCR 镜像。发布流程核验标签、签名、镜像启动和数据库恢复。镜像标签省略 `v` 前缀。以下命令以 `v1.1.0` 为例。
 
 ```bash
-docker pull ghcr.io/bruceblink/keystone-phoenix:0.3.0
+image=ghcr.io/bruceblink/keystone-phoenix:1.1.0
+docker pull "$image"
 ```
 
 默认从 Docker Hub 官方地址读取 Elixir 和 Debian 基础镜像，从 Hex 官方地址读取依赖，并在两个阶段从 Debian 官方软件源读取软件包。Hex 包继续按 `mix.lock` 校验，Debian 软件包继续验证软件源签名。
@@ -38,21 +47,24 @@ GitHub Actions 默认使用 Docker Hub、Hex 和 Debian 官方源。只有 CI ru
 docker run --rm \
   --env-file .env \
   --entrypoint /app/bin/migrate \
-  keystone-phoenix:0.3.0
+  "$image"
 ```
 
 迁移脚本只执行尚未完成的 Ecto migration，重复执行是安全的。新数据库需要显式执行种子数据；生产环境不要直接使用开发种子密码。
 
-## 启动和 smoke 检查
+从 `v1.0.0` 升级时，迁移 `20261206140000` 将 `sys_operation_log.username` 扩展到 64 个字符。保留已有数据，待迁移成功后启动新版本。遇到表锁超时，先检查正在占用审计表的事务，待事务结束后重试部署。
 
-启动应用并暴露 4000 端口。生产环境必须提供 `JWT_PRIVATE_KEY`、`MFA_MASTER_KEY` 和至少 16 字节的
+## 启动和验收检查
+
+启动应用并暴露 4000 端口。使用下方命令时，将 `.env` 中的 `FILE_BASE_DIR` 设置为 `/var/lib/keystone/resources`，使上传文件进入挂载的卷。生产环境必须提供 `JWT_PRIVATE_KEY`、`MFA_MASTER_KEY` 和至少 16 字节的
 `MFA_RECOVERY_PEPPER`；MFA 密钥版本使用 `MFA_MASTER_KEY_VERSION` 管理：
 
 ```bash
 docker run -d --name keystone-phoenix \
   --env-file .env \
   -p 4000:4000 \
-  keystone-phoenix:0.3.0 start
+  -v keystone_resources:/var/lib/keystone/resources \
+  "$image" start
 ```
 
 依次检查存活、数据库就绪、LiveView 首页和安全响应头：
@@ -94,4 +106,4 @@ pg_restore --clean --if-exists --dbname=keystone_restore_check keystone-*.dump
 
 先停止新容器并保留数据库和上传目录，再启动上一版本镜像。不要回滚已经执行过的迁移，除非对应 migration 有经过验证的 down 操作；优先使用向前兼容的应用版本修复。认证会话表保留，必要时用户重新登录即可。
 
-`v0.3.0` 已完成 smoke、签名和生产窗口验收。后续版本沿用同一流程：完成独立环境 smoke 后创建并推送对应的 `vX.Y.Z` tag，由 GitHub Actions 构建并发布 GHCR 镜像。
+回滚 `v1.1.0` 时可保留已扩展的审计用户名列。`v1.0.0` 可以读取该列。升级和回滚均保留原数据库和资源卷。

@@ -1,5 +1,36 @@
 # Keystone Phoenix 当前主线
 
+## Keystone Phoenix 1.1.0
+
+对比范围：`v1.0.0..v1.1.0`　发布日期：2026-12-06
+
+### 🚀 新增 / Features
+
+- 增加 ForgeLab 会话接入与权限检查。
+- 增加 Fly.io 就绪检查，报告 PostgreSQL、ETS 和文件目录状态。
+
+### 🐛 修复 / Bug Fixes
+
+- 修复 LiveView 登录接管后无法进入管理台的问题。有效会话刷新后保留当前页面，登录表单初始为空。
+- 修复审计列表把操作者 ID 显示为资源 ID 的问题。列表和导出显示操作人、动作、目标、来源和结果，旧权限检查标记为“旧版授权检查”。
+
+### 🔒 安全 / Security
+
+- 强化私有资料文件的访问范围、ForgeLab 会话响应的缓存控制、Neon TLS 主机名校验和 Fly.io 入口主机名限制。
+- 内置管理员首次登录需要修改初始密码。
+
+### ⚡ 优化 / Performance
+
+- 优化 LiveView 菜单切换和页面加载，减少导航等待。
+- 将日常权限检查保留在 Telemetry。HTTP 和 LiveView 在实际业务审计点提交记录，由后台任务写入 PostgreSQL。调度器空轮询不写操作审计，自动执行结果继续写入任务日志。
+
+### 🧰 维护、文档与测试 / Maintenance, Docs & Tests
+
+- Fly.io 远程构建使用 `flyctl 0.5.27`。部署前校验配置并执行数据库迁移。
+- 扩大操作审计用户名列至 64 个字符，兼容已有审计记录。更新安装、升级和回滚说明。
+
+[Full Changelog](https://github.com/bruceblink/keystone-phoenix/compare/v1.0.0...v1.1.0)
+
 ## Keystone Phoenix 1.0.0
 
 对比范围：`v0.3.0..v1.0.0`　发布日期：2026-11-22

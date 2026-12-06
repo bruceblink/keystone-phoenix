@@ -107,9 +107,13 @@ jobs:
       - name: Set up flyctl
         uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
         with:
-          version: 0.5.19
+          version: 0.5.27
 
       - name: Deploy to Fly.io
-        run: flyctl deploy --config fly.toml --remote-only --ha=false --yes
+        # 使用同一版本的 CLI 校验配置并提交给 Fly.io 远程构建器。
+        run: |
+          flyctl version
+          flyctl config validate --config fly.toml
+          flyctl deploy --config fly.toml --remote-only --ha=false --yes
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
