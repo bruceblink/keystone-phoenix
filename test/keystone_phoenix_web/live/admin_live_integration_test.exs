@@ -148,7 +148,7 @@ defmodule KeystonePhoenixWeb.AdminLiveIntegrationTest do
     refute shell_html =~ "Phoenix LiveView"
     refute shell_html =~ "Keystone Phoenix"
     assert has_element?(view, ".sidebar-foot", "API 正常")
-    assert has_element?(view, ".sidebar-version", "v1.0.0 · Phoenix")
+    assert has_element?(view, ".sidebar-version", "v1.1.0 · Phoenix")
     assert has_element?(view, "button[aria-label='通知'] svg")
     assert has_element?(view, "button[aria-label='打开个人资料'] .profile-chevron")
     assert has_element?(view, "button.logout-button[aria-label='退出']")
