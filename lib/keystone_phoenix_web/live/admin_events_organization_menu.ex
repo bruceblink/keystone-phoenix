@@ -5,6 +5,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenu do
 
   alias KeystonePhoenix.Authz
   alias KeystonePhoenix.Menu
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenix.Menu.RoleAssignment
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminPages.Reload
@@ -55,7 +56,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenu do
           do: Menu.create_menu(params, authorization(socket, "menu:create")),
           else: Menu.update_menu(menu_id, params, authorization(socket, "menu:update"))
 
-      case result do
+      action = if menu_id == "", do: "create", else: "update"
+
+      case OperationAudit.record(result, socket, {"menu", action}, menu_id) do
         {:ok, menu} -> save_roles(menu, params, menu_id, socket)
         error -> {:noreply, assign(socket, menu_feedback: Support.form_error(error))}
       end
@@ -104,6 +107,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenu do
   defp replace_role_codes(menu_id, role_codes, socket) do
     if Support.permission_socket?(socket, "menu:manage") do
       RoleAssignment.replace(menu_id, role_codes, authorization(socket, "menu:manage"))
+      |> OperationAudit.record(socket, {"menu", "assign"}, menu_id)
     else
       :ok
     end

@@ -3,6 +3,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
 
   import Phoenix.Component, only: [assign: 2]
   alias KeystonePhoenix.Config
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
@@ -76,7 +77,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
   def handle_event("delete-config", %{"config-id" => config_id}, socket) do
     # 配置不存在时保留页面文案，并返回可检索的资源错误码。
     if Support.permission_socket?(socket, "config:update") do
-      case Config.delete_config(config_id, authorization: self_authorization(socket)) do
+      result = Config.delete_config(config_id, authorization: self_authorization(socket))
+
+      case OperationAudit.record(result, socket, {"config", "delete"}, config_id) do
         {:ok, _config} ->
           case load_config_page(socket, 1) do
             {:ok, page} ->
@@ -161,7 +164,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
           do: Config.create_config(params, authorization: self_authorization(socket)),
           else: Config.update_config(config_id, params, authorization: self_authorization(socket))
 
-      case result do
+      operation = if config_id == "", do: {"config", "create"}, else: {"config", "update"}
+
+      case OperationAudit.record(result, socket, operation, config_id) do
         {:ok, _config} ->
           case load_config_page(socket, 1) do
             {:ok, page} ->

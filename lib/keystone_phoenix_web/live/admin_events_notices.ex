@@ -4,6 +4,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Notices do
   import Phoenix.Component, only: [assign: 2]
 
   alias KeystonePhoenix.Notice
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
@@ -104,7 +105,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Notices do
           do: Notice.create_notice(params, authorization: self_authorization(socket)),
           else: Notice.update_notice(notice_id, params, authorization: self_authorization(socket))
 
-      case result do
+      operation = if notice_id == "", do: {"notice", "create"}, else: {"notice", "update"}
+
+      case OperationAudit.record(result, socket, operation, notice_id) do
         {:ok, _notice} ->
           reload_notice_page(socket, 1, if(notice_id == "", do: "公告已创建", else: "公告已更新"),
             selected_notice_ids: [],
@@ -126,9 +129,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Notices do
         socket
       ) do
     if Support.permission_socket?(socket, "notice:update") do
-      case Notice.update_notice(notice_id, %{"status" => status},
-             authorization: self_authorization(socket)
-           ) do
+      result =
+        Notice.update_notice(notice_id, %{"status" => status},
+          authorization: self_authorization(socket)
+        )
+
+      case OperationAudit.record(result, socket, {"notice", "update-status"}, notice_id) do
         {:ok, _notice} ->
           reload_notice_page(socket, 1, "公告状态已更新", selected_notice_ids: [])
 
@@ -150,9 +156,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Notices do
         socket
       ) do
     if Support.permission_socket?(socket, "notice:update") do
-      case Notice.publish_notice(notice_id, published == "true",
-             authorization: self_authorization(socket)
-           ) do
+      result =
+        Notice.publish_notice(notice_id, published == "true",
+          authorization: self_authorization(socket)
+        )
+
+      case OperationAudit.record(result, socket, {"notice", "publish"}, notice_id) do
         {:ok, _notice} ->
           message = if published == "true", do: "公告已发布", else: "公告已取消发布"
           reload_notice_page(socket, 1, message, selected_notice_ids: [])
@@ -201,9 +210,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Notices do
 
   def handle_event("delete-notices", %{"notice-ids" => ids}, socket) do
     if Support.permission_socket?(socket, "notice:delete") do
-      case Notice.delete_notices(String.split(ids || "", ",", trim: true),
-             authorization: self_authorization(socket)
-           ) do
+      result =
+        Notice.delete_notices(String.split(ids || "", ",", trim: true),
+          authorization: self_authorization(socket)
+        )
+
+      case OperationAudit.record(result, socket, {"notice", "delete"}, ids) do
         :ok ->
           reload_notice_page(socket, 1, "公告已删除", selected_notice_ids: [], active_modal: nil)
 

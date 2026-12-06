@@ -18,23 +18,16 @@ defmodule KeystonePhoenix.Job.RunnerTest do
     :ok
   end
 
-  test "polls enabled jobs without recording the same system authorization on every tick" do
-    decisions =
-      from(log in SysOperationLog,
-        where:
-          log.request_url == "/authz/decision" and is_nil(log.user_id) and
-            log.called_method in ["job:read", "job:run"]
-      )
-
-    before_start = Repo.aggregate(decisions, :count)
+  test "调度器启动和空闲轮询不写入操作审计" do
+    before_start = Repo.aggregate(SysOperationLog, :count)
     scheduler = start_supervised!(Scheduler)
     assert %{running: %{}} = :sys.get_state(scheduler)
-    assert Repo.aggregate(decisions, :count) == before_start + 2
+    assert Repo.aggregate(SysOperationLog, :count) == before_start
 
-    # 在同一进程完成三次轮询后，审计记录仍只包含启动时的两次授权。
+    # 等待同一进程完成三次轮询，核对整张表没有新行。
     for _ <- 1..3, do: send(scheduler, :tick)
     assert %{running: %{}} = :sys.get_state(scheduler)
-    assert Repo.aggregate(decisions, :count) == before_start + 2
+    assert Repo.aggregate(SysOperationLog, :count) == before_start
   end
 
   test "manual execution is skipped while the real scheduler runs a non-concurrent job" do

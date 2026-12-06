@@ -5,6 +5,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
 
   alias KeystonePhoenix.Authz
   alias KeystonePhoenix.Role
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenix.Role.Permissions
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenuParams
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleReload
@@ -99,7 +100,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
           do: Role.create_role(params, authorization(socket, "role:create")),
           else: Role.update_role(role_id, params, authorization(socket, "role:update"))
 
-      case result do
+      action = if role_id == "", do: "create", else: "update"
+
+      case OperationAudit.record(result, socket, {"role", action}, role_id) do
         {:ok, _role} ->
           socket =
             OrganizationRoleReload.after_success(

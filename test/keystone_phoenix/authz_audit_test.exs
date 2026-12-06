@@ -1,51 +1,70 @@
 defmodule KeystonePhoenix.AuthzAuditTest do
   use KeystonePhoenix.DataCase, async: false
 
-  import Ecto.Query
-
   alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Log
   alias KeystonePhoenix.Log.SysOperationLog
-  alias KeystonePhoenix.Repo
-  alias KeystonePhoenix.User.SysUser
+  alias KeystonePhoenix.Identity
 
-  test "persists a sanitized authorization decision" do
-    actor_id = "018f2a7e-5d3c-7b01-8a11-000000000121"
+  test "授权结果发出监控事件，成功和拒绝均不产生独立操作记录" do
+    caller = self()
+    handler_id = {__MODULE__, :decisions}
 
-    %SysUser{user_id: actor_id}
-    |> SysUser.create_changeset(%{username: unique("authz_actor"), password: "Strong!123"})
-    |> Repo.insert!()
-
-    assert {:error, :permission_denied} =
-             Authz.authorize(
-               %{user_id: actor_id, permissions: []},
-               "user:update",
-               "018f2a7e-5d3c-7b01-8a11-000000000122",
-               %{
-                 session_id: "session-42",
-                 tenant_id: "tenant-7",
-                 resource_id: "018f2a7e-5d3c-7b01-8a11-000000000123",
-                 request_id: "req-42"
-               }
-             )
-
-    log =
-      Repo.one!(
-        from entry in SysOperationLog,
-          where: entry.request_module == "KeystonePhoenix.Authz",
-          order_by: [desc: entry.operation_id]
+    :ok =
+      :telemetry.attach(
+        handler_id,
+        [:keystone_phoenix, :authz, :decision],
+        &__MODULE__.send_decision/4,
+        caller
       )
 
-    assert log.called_method == "user:update"
-    assert log.operation_result == "permission_denied"
-    assert log.status == 0
-    assert log.operation_param =~ actor_id
-    assert log.operation_param =~ "session-42"
-    assert log.operation_param =~ "tenantId"
-    assert log.operation_param =~ "resourceId"
-    assert log.operation_param =~ "requestId"
-    refute log.operation_param =~ "password"
-    refute log.operation_param =~ "token"
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+
+    actor = %{permissions: ["job:read"], data_scope: "ALL"}
+    before_count = Repo.aggregate(SysOperationLog, :count)
+
+    assert :ok = Authz.authorize(actor, "job:read")
+    assert_receive {:decision, :allow, "job:read"}
+
+    assert {:error, :permission_denied} = Authz.authorize(actor, "job:delete")
+    assert_receive {:decision, :permission_denied, "job:delete"}
+
+    assert Repo.aggregate(SysOperationLog, :count) == before_count
   end
 
-  defp unique(prefix), do: "#{prefix}_#{System.unique_integer([:positive])}"
+  test "旧的通过记录仅在历史授权筛选中显示，目标编号和拒绝原因可追查" do
+    actor = %{user_id: nil, username: "authz"}
+    target = Identity.v7()
+
+    for {outcome, status} <- [{"allow", 1}, {"data_scope_denied", 0}] do
+      assert {:ok, _log} =
+               Log.create_operation_log(
+                 %{
+                   request_module: "KeystonePhoenix.Authz",
+                   called_method: "user:update",
+                   operation_param: Jason.encode!(%{"resourceId" => target}),
+                   operation_result: outcome,
+                   status: status
+                 },
+                 actor,
+                 "/authz/decision",
+                 ""
+               )
+    end
+
+    assert %{total: 1, rows: [denied]} = Log.list_operation_logs(%{"actor" => "authz"})
+    assert denied["resourceId"] == target
+    assert denied["businessTypeStr"] == "权限检查"
+    assert denied["detail"] == "没有数据权限（user:update）"
+
+    assert %{total: 2, rows: rows} =
+             Log.list_operation_logs(%{"actor" => "authz", "action" => "AUTHZ"})
+
+    assert Enum.any?(rows, &(&1["detail"] == "权限检查通过（user:update）"))
+  end
+
+  # 监控回调只将权限名和结果返回测试进程。
+  def send_decision(_event, %{count: 1}, decision, caller) do
+    send(caller, {:decision, decision.outcome, decision.permission})
+  end
 end

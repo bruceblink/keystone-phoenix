@@ -3,9 +3,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Profile do
 
   import Phoenix.Component, only: [assign: 2]
 
-  alias KeystonePhoenix.User
+  alias KeystonePhoenix.{Upload, User}
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.OperationAudit
 
   def change_form(params, socket) do
     if Support.authenticated_socket?(socket) do
@@ -20,11 +21,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Profile do
       user_id = socket.assigns.current_user["userId"]
       profile_params = normalize_profile_params(params)
 
-      case User.update_profile(
-             user_id,
-             profile_params,
-             Support.authorization_options(socket)
-           ) do
+      result = User.update_profile(user_id, profile_params, Support.authorization_options(socket))
+
+      case OperationAudit.record(result, socket, {"profile", "update"}, user_id) do
         {:ok, _user} ->
           refresh_profile(socket, user_id)
 
@@ -41,6 +40,23 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Profile do
       end
     else
       {:noreply, socket}
+    end
+  end
+
+  @doc "保存新头像并更新用户资料。数据库更新失败时删除新文件。"
+  def store_avatar(socket, upload, user_id, previous_avatar) do
+    with {:ok, avatar_url} <- Upload.store_avatar(upload) do
+      case User.update_avatar(user_id, avatar_url, Support.authorization_options(socket)) do
+        {:ok, _user} ->
+          if is_binary(previous_avatar) and previous_avatar != avatar_url,
+            do: Upload.delete_avatar(previous_avatar)
+
+          {:ok, avatar_url}
+
+        {:error, _reason} = error ->
+          Upload.delete_avatar(avatar_url)
+          error
+      end
     end
   end
 

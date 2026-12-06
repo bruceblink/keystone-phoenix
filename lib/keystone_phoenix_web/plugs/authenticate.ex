@@ -21,9 +21,12 @@ defmodule KeystonePhoenixWeb.Plugs.Authenticate do
 
   defp authenticate_bearer(conn, opts) do
     with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
-         {:ok, user} <- Auth.authenticate_access_token(token),
-         :ok <- authorize(user, conn, opts) do
-      assign(conn, :current_user, user)
+         {:ok, user} <- Auth.authenticate_access_token(token) do
+      case authorize(user, conn, opts) do
+        :ok -> assign(conn, :current_user, user)
+        # 跨过认证后被拒绝的操作仍应记录发起人，只有授权通过才设置 current_user。
+        reason -> conn |> assign(:audit_actor, user) |> render_authentication_error(reason)
+      end
     else
       reason -> render_authentication_error(conn, reason)
     end

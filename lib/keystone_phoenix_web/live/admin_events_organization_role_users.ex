@@ -4,6 +4,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers do
   import Phoenix.Component, only: [assign: 2, assign: 3]
 
   alias KeystonePhoenix.Role
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
@@ -16,12 +17,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers do
   def assign_user(socket, user_id) do
     update(socket, fn role_id ->
       Role.assign_users(role_id, [user_id], authorization(socket, "role:assign"))
+      |> OperationAudit.record(socket, {"role", "assign"}, role_id, members: [user_id])
     end)
   end
 
   def unassign_user(socket, user_id) do
     update(socket, fn role_id ->
       Role.unassign_users(role_id, [user_id], authorization(socket, "role:assign"))
+      |> OperationAudit.record(socket, {"role", "revoke"}, role_id, members: [user_id])
     end)
   end
 

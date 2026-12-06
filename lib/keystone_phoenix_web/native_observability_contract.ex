@@ -38,8 +38,9 @@ defmodule KeystonePhoenixWeb.NativeObservabilityContract do
       "actorUsername" => row["username"] || row["actorUsername"] || "",
       "action" => row["businessTypeStr"] || row["action"] || "",
       "resource" => row["requestModule"] || row["resource"] || "",
-      "resourceId" => row["userId"] || row["resourceId"],
-      "detail" => row["operationResult"] || row["operationParam"] || row["detail"],
+      # userId 是操作者外键。早期记录没有保存目标编号时保留空值。
+      "resourceId" => row["resourceId"],
+      "detail" => row["detail"] || row["operationResult"],
       "createdAt" => row["operationTime"] || row["createdAt"]
     }
   end

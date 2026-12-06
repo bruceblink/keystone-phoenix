@@ -29,13 +29,12 @@ defmodule KeystonePhoenixWeb.Router do
   end
 
   pipeline :api do
-    # JSON 请求和 XLSX 下载共用认证、审计和权限管线。
+    # JSON 请求和 XLSX 下载共用认证管线。审计由控制器入口登记一次。
     plug :accepts, ["json", "xlsx"]
     plug :capabilities_no_store
 
     # 业务接口支持 Bearer 和 API Key；敏感的人类会话入口由 RejectApiKey 拒绝。
     plug KeystonePhoenixWeb.Plugs.ApiKeyAuthenticate
-    plug KeystonePhoenixWeb.Plugs.OperationLog
   end
 
   pipeline :event_stream do

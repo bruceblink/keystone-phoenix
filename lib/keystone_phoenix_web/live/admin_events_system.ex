@@ -3,6 +3,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
   import Phoenix.Component, only: [assign: 2]
   alias KeystonePhoenix.Dictionary
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminEvents.Audit, as: AuditEvents
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminEvents.Notices
@@ -190,7 +191,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
               authorization: self_authorization(socket)
             )
 
-      case result do
+      operation = if dict_id == "", do: {"dictionary", "create"}, else: {"dictionary", "update"}
+
+      case OperationAudit.record(result, socket, operation, dict_id) do
         {:ok, _dict_type} ->
           # 类型写入后重新读取当前条目页，避免旧的全量读取覆盖分页结果。
           case AdminReadSupport.dictionary_page(
@@ -235,7 +238,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
   def handle_event("delete-dict-type", %{"dict-id" => dict_id}, socket) do
     if Support.permission_socket?(socket, "dictionary:delete") do
-      case Dictionary.delete_dict_type(dict_id, authorization: self_authorization(socket)) do
+      result = Dictionary.delete_dict_type(dict_id, authorization: self_authorization(socket))
+
+      case OperationAudit.record(result, socket, {"dictionary", "delete"}, dict_id) do
         :ok ->
           case AdminReadSupport.dictionary_page(socket, "", dict_page_params(socket, 1)) do
             {:ok, dictionary} ->
@@ -321,7 +326,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
               authorization: self_authorization(socket)
             )
 
-      case result do
+      operation = if dict_code == "", do: {"dictionary", "create"}, else: {"dictionary", "update"}
+
+      case OperationAudit.record(result, socket, operation, dict_code) do
         {:ok, _dict_data} ->
           dict_type = params["dictType"] || socket.assigns.selected_dict_type
 
@@ -360,7 +367,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
   def handle_event("delete-dict-data", %{"dict-code" => dict_code}, socket) do
     if Support.permission_socket?(socket, "dictionary:delete") do
-      case Dictionary.delete_dict_data(dict_code, authorization: self_authorization(socket)) do
+      result = Dictionary.delete_dict_data(dict_code, authorization: self_authorization(socket))
+
+      case OperationAudit.record(result, socket, {"dictionary", "delete"}, dict_code) do
         :ok ->
           case AdminReadSupport.dictionary_data_page(
                  socket,

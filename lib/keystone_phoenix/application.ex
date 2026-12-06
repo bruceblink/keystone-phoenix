@@ -15,6 +15,8 @@ defmodule KeystonePhoenix.Application do
         KeystonePhoenix.RuntimeStore,
         KeystonePhoenix.Monitor.CpuSampler,
         KeystonePhoenix.Repo,
+        # 操作审计最多并发一个后台写入，给业务请求保留数据库连接。
+        {Task.Supervisor, name: KeystonePhoenix.OperationAuditWriter, max_children: 1},
         KeystonePhoenix.Auth.SessionCleanup,
         KeystonePhoenix.Auth.Mfa.ChallengeCleanup,
         KeystonePhoenix.Auth.JwtKeyCleanup,

@@ -9,6 +9,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationExport do
   alias KeystonePhoenix.Role
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.OperationAudit
 
   def handle_event("export-posts", _params, socket) do
     export_rows(
@@ -75,21 +76,22 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationExport do
   defp export_rows(socket, permission, feedback_key, filename, headers, row_mapper, fetcher) do
     if Support.permission_socket?(socket, permission) do
       authorization = authorization(socket, permission)
+      [resource, "export"] = String.split(permission, ":")
 
-      case Excel.all_rows_result(fn params -> fetcher.(params, authorization) end) do
-        {:ok, rows} ->
-          case Excel.export(headers, Enum.map(rows, row_mapper), filename) do
-            {:ok, binary} ->
-              {:noreply,
-               push_event(socket, "download-xlsx", %{
-                 filename: filename,
-                 content: Base.encode64(binary),
-                 content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-               })}
+      result =
+        with {:ok, rows} <-
+               Excel.all_rows_result(fn params -> fetcher.(params, authorization) end) do
+          Excel.export(headers, Enum.map(rows, row_mapper), filename)
+        end
 
-            {:error, _reason} ->
-              export_error(socket, feedback_key)
-          end
+      case OperationAudit.record(result, socket, {resource, "export"}) do
+        {:ok, binary} ->
+          {:noreply,
+           push_event(socket, "download-xlsx", %{
+             filename: filename,
+             content: Base.encode64(binary),
+             content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+           })}
 
         {:error, _reason} ->
           export_error(socket, feedback_key)

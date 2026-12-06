@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRolePermissions do
   alias KeystonePhoenix.Authz.PermissionCatalog
   alias KeystonePhoenix.Role
   alias KeystonePhoenix.Role.Permissions
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleReload
   alias KeystonePhoenixWeb.Live.AdminPages.Organization
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
@@ -123,7 +124,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRolePermissions do
     options = Support.authorization_options(socket, "role:manage") ++ [permission: "role:manage"]
     attrs = %{"permissions" => form["permissions"] || ""}
 
-    case Role.update_role(role_id, attrs, options) do
+    result = Role.update_role(role_id, attrs, options)
+
+    case OperationAudit.record(result, socket, {"role", "grant"}, role_id) do
       {:ok, _role} ->
         socket =
           OrganizationRoleReload.after_success(

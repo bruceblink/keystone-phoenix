@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OperationsDeletion do
   alias KeystonePhoenix.Job
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.OperationAudit
 
   # 只有具备删除权限且已选择任务时才打开确认框。
   def open_confirmation(socket) do
@@ -23,7 +24,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OperationsDeletion do
 
       if socket.assigns.active_modal == "job-delete" and ids != [] and
            Enum.sort(ids) == Enum.sort(socket.assigns.selected_job_ids) do
-        case Job.delete_jobs(ids, authorization(socket)) do
+        result = Job.delete_jobs(ids, authorization(socket))
+
+        case OperationAudit.record(result, socket, {"job", "delete"}, ids) do
           :ok -> {:ok, ids}
           error -> {:error, Support.form_error(error)}
         end

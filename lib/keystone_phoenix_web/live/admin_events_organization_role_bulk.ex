@@ -4,6 +4,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleBulk do
   import Phoenix.Component, only: [assign: 2]
 
   alias KeystonePhoenix.Role
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleReload
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
@@ -22,7 +23,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleBulk do
     if Support.permission_socket?(socket, "role:delete") do
       role_ids = Enum.filter(role_ids, &(String.trim(&1) != ""))
 
-      case Role.delete_roles(role_ids, authorization(socket, "role:delete")) do
+      result = Role.delete_roles(role_ids, authorization(socket, "role:delete"))
+
+      case OperationAudit.record(result, socket, {"role", "delete"}, role_ids) do
         {:ok, _} ->
           {:noreply,
            OrganizationRoleReload.after_success(

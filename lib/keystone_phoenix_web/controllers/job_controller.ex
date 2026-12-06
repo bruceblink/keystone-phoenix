@@ -125,8 +125,10 @@ defmodule KeystonePhoenixWeb.JobController do
         json(conn, ApiResponse.ok(%{"triggered" => true}))
 
       {:skipped, :already_running} ->
-        # Native 的 admin-web 契约只确认手动触发请求已接受；跳过本次并发执行仍返回成功提交。
-        json(conn, ApiResponse.ok(%{"triggered" => true}))
+        # 接口确认已受理，审计同时保留本次执行被跳过的结果。
+        conn
+        |> Plug.Conn.put_private(:operation_audit_outcome, :skipped)
+        |> json(ApiResponse.ok(%{"triggered" => true}))
 
       {:error, :not_found} ->
         render_error(conn, :not_found)

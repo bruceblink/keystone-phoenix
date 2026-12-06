@@ -3,9 +3,8 @@ defmodule KeystonePhoenix.Log do
 
   import Ecto.Query
 
-  alias KeystonePhoenix.Log.{SysLoginInfo, SysOperationLog}
+  alias KeystonePhoenix.Log.{OperationEvent, SysLoginInfo, SysOperationLog}
   alias KeystonePhoenix.Authz.Command
-  alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenix.Pagination
   alias KeystonePhoenix.Identity
   alias KeystonePhoenix.Repo
@@ -40,7 +39,7 @@ defmodule KeystonePhoenix.Log do
     query =
       from(log in SysOperationLog,
         where: log.deleted == false,
-        order_by: [desc: log.operation_id]
+        order_by: [desc: log.operation_time, desc: log.operation_id]
       )
 
     query =
@@ -57,7 +56,7 @@ defmodule KeystonePhoenix.Log do
         params["requestModule"] || params["resource"] || params[:request_module]
       )
 
-    query = filter_business_type(query, params["businessType"] || params["action"])
+    query = filter_operation_action(query, params["businessType"] || params["action"])
 
     query = filter_integer(query, :status, params["status"] || params[:status])
     paginate(query, params, :operation_id, &operation_log_to_map/1)
@@ -137,7 +136,7 @@ defmodule KeystonePhoenix.Log do
       request_module: attrs["requestModule"] || attrs[:request_module] || "",
       request_url: request_url,
       called_method: attrs["calledMethod"] || attrs[:called_method] || "",
-      operator_type: 1,
+      operator_type: attrs[:operator_type] || 1,
       user_id: user.user_id,
       username: user.username,
       operator_ip: attrs["operatorIp"] || attrs[:operator_ip] || "",
@@ -145,7 +144,7 @@ defmodule KeystonePhoenix.Log do
       operation_result: attrs["operationResult"] || attrs[:operation_result] || "",
       status: attrs["status"] || attrs[:status] || 1,
       error_stack: attrs["errorStack"] || attrs[:error_stack] || "",
-      operation_time: DateTime.utc_now(),
+      operation_time: attrs[:operation_time] || DateTime.utc_now(),
       deleted: false
     }
 
@@ -154,7 +153,7 @@ defmodule KeystonePhoenix.Log do
       |> Map.update!(:request_module, &truncate(&1, 64))
       |> Map.update!(:request_url, &truncate(&1, 256))
       |> Map.update!(:called_method, &truncate(&1, 128))
-      |> Map.update!(:username, &truncate(&1, 32))
+      |> Map.update!(:username, &truncate(&1, 64))
       |> Map.update!(:operator_ip, &truncate(&1, 128))
       |> Map.update!(:operation_param, &truncate(&1, 2048))
       |> Map.update!(:operation_result, &truncate(&1, 2048))
@@ -167,63 +166,6 @@ defmodule KeystonePhoenix.Log do
 
   def create_operation_log(_attrs, _user, _request_url, _request_method),
     do: {:error, :invalid_log}
-
-  @doc "Persists a sanitized authorization decision and safe request context."
-  def record_authorization_decision(principal, permission, decision, context \\ %{}) do
-    subject = Principal.from_user(principal)
-    outcome = authorization_outcome(decision)
-
-    attrs = %{
-      "businessType" => 0,
-      "requestMethod" => 0,
-      "requestModule" => "KeystonePhoenix.Authz",
-      "calledMethod" => normalize_permission(permission),
-      "operationParam" => Jason.encode!(authorization_audit_payload(subject, outcome, context)),
-      "operationResult" => outcome,
-      "status" => if(outcome == "allow", do: 1, else: 0)
-    }
-
-    user = %{user_id: canonical_uuid(Principal.scope_subject_id(subject)), username: "authz"}
-    _ = create_operation_log(attrs, user, "/authz/decision", "AUTHZ")
-    :ok
-  rescue
-    _error -> :ok
-  end
-
-  defp authorization_audit_payload(subject, outcome, context) when is_map(context) do
-    %{
-      "subjectId" => subject.subject_id,
-      "sessionId" => context_value(context, :session_id),
-      "tenantId" => context_value(context, :tenant_id) || subject.tenant_id,
-      "resourceId" => sanitize_audit_value(context_value(context, :resource_id)),
-      "scope" => sanitize_audit_value(context_value(context, :scope)),
-      "requestId" => sanitize_audit_value(context_value(context, :request_id)),
-      "outcome" => outcome,
-      "reason" => outcome
-    }
-    |> Enum.reject(fn {_key, value} -> is_nil(value) end)
-    |> Map.new()
-  end
-
-  defp authorization_audit_payload(subject, outcome, _context),
-    do: %{"subjectId" => subject.subject_id, "outcome" => outcome, "reason" => outcome}
-
-  defp context_value(context, key) do
-    Map.get(context, key, Map.get(context, to_string(key)))
-  end
-
-  defp sanitize_audit_value(nil), do: nil
-  defp sanitize_audit_value(value) when is_binary(value), do: String.slice(value, 0, 256)
-  defp sanitize_audit_value(value) when is_integer(value) or is_float(value), do: value
-  defp sanitize_audit_value(value) when is_atom(value), do: Atom.to_string(value)
-  defp sanitize_audit_value(value), do: String.slice(inspect(value), 0, 256)
-
-  defp canonical_uuid(value) do
-    case KeystonePhoenix.Params.parse_uuid(value) do
-      {:ok, uuid} -> uuid
-      :error -> nil
-    end
-  end
 
   def login_info_to_map(log) do
     %{
@@ -242,11 +184,14 @@ defmodule KeystonePhoenix.Log do
   end
 
   def operation_log_to_map(log) do
+    details = OperationEvent.details(log)
+
     %{
       "operationId" => log.operation_id,
       "businessType" => log.business_type,
-      "businessTypeStr" => business_type_label(log.business_type),
-      "requestMethod" => request_method_label(log.request_method),
+      "businessTypeStr" => details.action || business_type_label(log.business_type),
+      "requestMethod" =>
+        if(details.source == "LiveView", do: "—", else: request_method_label(log.request_method)),
       "requestMethodCode" => log.request_method,
       "requestModule" => log.request_module,
       "requestUrl" => log.request_url,
@@ -254,6 +199,7 @@ defmodule KeystonePhoenix.Log do
       "operatorType" => log.operator_type,
       "operatorTypeStr" => operator_type_label(log.operator_type),
       "userId" => log.user_id,
+      "resourceId" => details.resource_id,
       "username" => log.username,
       "operatorIp" => log.operator_ip,
       "operatorLocation" => log.operator_location,
@@ -261,11 +207,40 @@ defmodule KeystonePhoenix.Log do
       "deptName" => log.dept_name,
       "operationParam" => log.operation_param,
       "operationResult" => log.operation_result,
+      "detail" => details.detail,
+      "auditSource" => details.source,
+      "auditMetadata" => details.metadata,
       "status" => log.status,
       "statusStr" => operation_status_label(log.status),
       "errorStack" => log.error_stack,
       "operationTime" => format_datetime(log.operation_time)
     }
+  end
+
+  # 默认隐藏旧版批量产生的授权通过记录。动作 AUTHZ 可查阅和导出完整历史。
+  defp filter_operation_action(query, value) do
+    case value |> to_string() |> String.trim() |> String.downcase() do
+      "authz" ->
+        where(
+          query,
+          [log],
+          log.request_url == "/authz/decision" and
+            log.request_module == "KeystonePhoenix.Authz"
+        )
+
+      action ->
+        query =
+          where(
+            query,
+            [log],
+            not (log.status == 1 and log.request_url == "/authz/decision" and
+                   log.request_module == "KeystonePhoenix.Authz")
+          )
+
+        if String.contains?(action, ":"),
+          do: where(query, [log], log.called_method == ^action),
+          else: filter_business_type(query, action)
+    end
   end
 
   defp paginate(query, params, count_field, mapper) do
@@ -319,6 +294,9 @@ defmodule KeystonePhoenix.Log do
         "CLEAN" ->
           8
 
+        "RUN" ->
+          9
+
         _ ->
           case Integer.parse(to_string(value)) do
             {number, ""} -> number
@@ -341,19 +319,11 @@ defmodule KeystonePhoenix.Log do
   defp operation_status_label(0), do: "失败"
   defp operation_status_label(status), do: to_string(status || "")
 
-  defp authorization_outcome(:ok), do: "allow"
-  defp authorization_outcome({:error, reason}), do: to_string(reason)
-  defp authorization_outcome(_decision), do: "unknown"
-
-  defp normalize_permission(permission) when is_binary(permission),
-    do: String.slice(String.trim(permission), 0, 128)
-
-  defp normalize_permission(_permission), do: ""
-
   defp request_method_label(1), do: "GET"
   defp request_method_label(2), do: "POST"
   defp request_method_label(3), do: "PUT"
   defp request_method_label(4), do: "DELETE"
+  defp request_method_label(5), do: "PATCH"
   defp request_method_label(_status), do: "UNKNOWN"
 
   defp business_type_label(0), do: "其他操作"
@@ -364,6 +334,8 @@ defmodule KeystonePhoenix.Log do
   defp business_type_label(5), do: "导出"
   defp business_type_label(6), do: "导入"
   defp business_type_label(7), do: "强退"
+  defp business_type_label(8), do: "清空"
+  defp business_type_label(9), do: "执行"
   defp business_type_label(type), do: to_string(type || "")
 
   defp operator_type_label(1), do: "其他"
@@ -371,8 +343,8 @@ defmodule KeystonePhoenix.Log do
   defp operator_type_label(3), do: "手机端用户"
   defp operator_type_label(type), do: to_string(type || "")
 
-  defp request_method_code(method) when method in ["GET", "POST", "PUT", "DELETE"],
-    do: %{"GET" => 1, "POST" => 2, "PUT" => 3, "DELETE" => 4}[method]
+  defp request_method_code(method) when method in ["GET", "POST", "PUT", "DELETE", "PATCH"],
+    do: %{"GET" => 1, "POST" => 2, "PUT" => 3, "DELETE" => 4, "PATCH" => 5}[method]
 
   defp request_method_code(_method), do: 0
 

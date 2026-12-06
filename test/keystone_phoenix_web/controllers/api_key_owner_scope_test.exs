@@ -101,18 +101,22 @@ defmodule KeystonePhoenixWeb.ApiKeyOwnerScopeTest do
     assert Repo.get!(KeystonePhoenix.Notice.SysNotice, human_notice).owner_id == owner.user_id
     assert Repo.get!(KeystonePhoenix.Notice.SysNotice, key_notice).owner_id == owner.user_id
 
-    decision_log =
+    operation_log =
       Repo.one!(
         from log in SysOperationLog,
           where:
-            log.user_id == ^owner.user_id and log.request_url == "/authz/decision" and
-              log.called_method == "job:create" and log.operation_result == "allow",
-          order_by: [desc: log.operation_time],
-          limit: 1
+            log.user_id == ^owner.user_id and log.called_method == "job:create" and
+              fragment("?::jsonb->>'resourceId' = ?", log.operation_param, ^key_job)
       )
 
-    assert decision_log.user_id == owner.user_id
-    assert Jason.decode!(decision_log.operation_param)["subjectId"] == service_subject_id
+    assert operation_log.username == owner.username
+    assert operation_log.status == 1
+
+    assert %{
+             "resourceId" => ^key_job,
+             "subjectId" => ^service_subject_id,
+             "credentialType" => "API_KEY"
+           } = Jason.decode!(operation_log.operation_param)
   end
 
   @tag :integration

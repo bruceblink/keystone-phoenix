@@ -23,6 +23,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
   alias KeystonePhoenixWeb.Live.AdminPages.Reload
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.OperationAudit
 
   def handle_event("refresh-depts", params, socket) do
     if Support.panel_allowed?(socket, "depts") do
@@ -76,7 +77,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
           else:
             Department.update_dept(dept_id, params, authorization(socket, "department:update"))
 
-      case result do
+      action = if dept_id == "", do: "create", else: "update"
+
+      case OperationAudit.record(result, socket, {"department", action}, dept_id) do
         {:ok, _dept} ->
           {:noreply,
            after_write(
@@ -98,11 +101,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
 
   def handle_event("toggle-dept-status", %{"dept-id" => dept_id, "status" => status}, socket) do
     if Support.permission_socket?(socket, "department:update") do
-      case Department.update_dept(
-             dept_id,
-             %{"status" => status},
-             authorization(socket, "department:update")
-           ) do
+      result =
+        Department.update_dept(
+          dept_id,
+          %{"status" => status},
+          authorization(socket, "department:update")
+        )
+
+      case OperationAudit.record(result, socket, {"department", "update-status"}, dept_id) do
         {:ok, _dept} ->
           {:noreply, after_write(socket, :depts, "部门状态已更新", "部门状态已更新，但列表刷新失败，请重试")}
 
@@ -116,7 +122,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
 
   def handle_event("delete-dept", %{"dept-id" => dept_id}, socket) do
     if Support.permission_socket?(socket, "department:delete") do
-      case Department.delete_dept(dept_id, authorization(socket, "department:delete")) do
+      result = Department.delete_dept(dept_id, authorization(socket, "department:delete"))
+
+      case OperationAudit.record(result, socket, {"department", "delete"}, dept_id) do
         :ok ->
           {:noreply,
            after_write(socket, :depts, "部门已删除", "部门已删除，但列表刷新失败，请重试",
@@ -209,7 +217,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
           do: Post.create_post(params, authorization(socket, "post:create")),
           else: Post.update_post(post_id, params, authorization(socket, "post:update"))
 
-      case result do
+      action = if post_id == "", do: "create", else: "update"
+
+      case OperationAudit.record(result, socket, {"post", action}, post_id) do
         {:ok, _post} ->
           {:noreply,
            after_post_write(
@@ -229,11 +239,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
 
   def handle_event("toggle-post-status", %{"post-id" => post_id, "status" => status}, socket) do
     if Support.permission_socket?(socket, "post:update") do
-      case Post.update_post(
-             post_id,
-             %{"status" => status},
-             authorization(socket, "post:update")
-           ) do
+      result =
+        Post.update_post(post_id, %{"status" => status}, authorization(socket, "post:update"))
+
+      case OperationAudit.record(result, socket, {"post", "update-status"}, post_id) do
         {:ok, _post} ->
           {:noreply, after_post_write(socket, "岗位状态已更新")}
 
@@ -247,7 +256,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
 
   def handle_event("delete-post", %{"post-id" => post_id}, socket) do
     if Support.permission_socket?(socket, "post:delete") do
-      case Post.delete_posts([post_id], authorization(socket, "post:delete")) do
+      result = Post.delete_posts([post_id], authorization(socket, "post:delete"))
+
+      case OperationAudit.record(result, socket, {"post", "delete"}, post_id) do
         :ok ->
           {:noreply,
            after_post_write(socket, "岗位已删除",
@@ -304,7 +315,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
 
   def handle_event("toggle-role-status", %{"role-id" => role_id, "status" => status}, socket) do
     if Support.permission_socket?(socket, "role:update") do
-      case Role.change_status(role_id, status, authorization(socket, "role:update")) do
+      result = Role.change_status(role_id, status, authorization(socket, "role:update"))
+
+      case OperationAudit.record(result, socket, {"role", "update-status"}, role_id) do
         {:ok, _role} ->
           socket =
             after_write(socket, :roles, "角色状态已更新", "角色状态已更新，但列表刷新失败，请重试", selected_role_ids: [])
@@ -425,11 +438,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
 
   def handle_event("toggle-menu-status", %{"menu-id" => menu_id, "status" => status}, socket) do
     if Support.permission_socket?(socket, "menu:update") do
-      case Menu.update_menu(
-             menu_id,
-             %{"status" => status},
-             authorization(socket, "menu:update")
-           ) do
+      result =
+        Menu.update_menu(menu_id, %{"status" => status}, authorization(socket, "menu:update"))
+
+      case OperationAudit.record(result, socket, {"menu", "update-status"}, menu_id) do
         {:ok, _menu} ->
           {:noreply, after_write(socket, :menus, "菜单状态已更新", "菜单状态已更新，但列表刷新失败，请重试")}
 
@@ -443,7 +455,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
 
   def handle_event("delete-menu", %{"menu-id" => menu_id}, socket) do
     if Support.permission_socket?(socket, "menu:delete") do
-      case Menu.delete_menu(menu_id, authorization(socket, "menu:delete")) do
+      result = Menu.delete_menu(menu_id, authorization(socket, "menu:delete"))
+
+      case OperationAudit.record(result, socket, {"menu", "delete"}, menu_id) do
         :ok ->
           {:noreply,
            after_write(socket, :menus, "菜单已删除", "菜单已删除，但列表刷新失败，请重试",

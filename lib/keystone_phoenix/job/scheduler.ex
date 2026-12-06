@@ -30,7 +30,7 @@ defmodule KeystonePhoenix.Job.Scheduler do
     {:ok, %{last_trigger: %{}, running: %{}}, {:continue, :authorize}}
   end
 
-  # 系统主体随代码定义。每次启动核验并记录其权限，轮询只读取任务定义。
+  # 系统主体随代码定义。启动时核验权限，轮询只读取任务定义，执行结果写任务日志。
   @impl true
   def handle_continue(:authorize, state) do
     case authorize_polling(Authorization.system_options()) do

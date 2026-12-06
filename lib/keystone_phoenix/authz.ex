@@ -14,7 +14,6 @@ defmodule KeystonePhoenix.Authz do
   alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenix.Authz.PermissionCatalog
   alias KeystonePhoenix.Authz.ResourceScope
-  alias KeystonePhoenix.Log
 
   @type denial ::
           {:error, :permission_denied}
@@ -125,12 +124,12 @@ defmodule KeystonePhoenix.Authz do
           error
       end
 
-    emit_decision(subject, permission, decision, context)
+    emit_decision(subject, permission, decision)
     decision
   rescue
     _error ->
       decision = {:error, :authorization_unavailable}
-      emit_decision(principal, permission, decision, context)
+      emit_decision(Principal.from_user(principal), permission, decision)
       decision
   end
 
@@ -201,9 +200,8 @@ defmodule KeystonePhoenix.Authz do
     Map.get(context, atom_key, Map.get(context, string_key, default))
   end
 
-  defp emit_decision(principal, permission, decision, context) do
-    subject = Principal.from_user(principal)
-
+  # 授权检查只发出监控事件。HTTP 和 LiveView 审计点负责保存实际操作的结果。
+  defp emit_decision(subject, permission, decision) do
     :telemetry.execute(
       [:keystone_phoenix, :authz, :decision],
       %{count: 1},
@@ -213,8 +211,6 @@ defmodule KeystonePhoenix.Authz do
         subject_id: subject.subject_id
       }
     )
-
-    _ = Log.record_authorization_decision(subject, permission, decision, context)
   rescue
     _error -> :ok
   end

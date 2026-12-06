@@ -313,7 +313,11 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.System do
       # LiveView 与 HTTP API 共用审计字段映射，保持动作、资源 ID 和详情含义一致。
       |> assign(
         :operation_log_rows,
-        Enum.map(assigns.operation_log_rows, &NativeObservabilityContract.operation_log/1)
+        Enum.map(assigns.operation_log_rows, fn row ->
+          row
+          |> NativeObservabilityContract.operation_log()
+          |> Map.put("source", row["auditSource"])
+        end)
       )
       |> assign_new(:read_only, fn -> false end)
       |> assign_new(:login_page_num, fn -> 1 end)
@@ -376,7 +380,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.System do
       <section class="card audit-filter-card filter-card">
         <form id="operation-log-filter" class="audit-filter-form filter-form" phx-submit="filter-operation-logs">
           <label for="operation-log-filter-actor"><span>操作用户</span><input id="operation-log-filter-actor" name="operationActor" value={@operation_log_filter["actor"] || ""} placeholder="按用户名筛选" autocomplete="off" /></label>
-          <label for="operation-log-filter-action"><span>操作动作</span><input id="operation-log-filter-action" name="operationAction" value={@operation_log_filter["action"] || ""} placeholder="例如 UPDATE、DELETE" autocomplete="off" /></label>
+          <label for="operation-log-filter-action"><span>操作动作</span><input id="operation-log-filter-action" name="operationAction" value={@operation_log_filter["action"] || ""} placeholder="例如 UPDATE、job:run、AUTHZ" autocomplete="off" /></label>
           <label for="operation-log-filter-resource"><span>资源类型</span><input id="operation-log-filter-resource" name="operationResource" value={@operation_log_filter["resource"] || ""} placeholder="例如 user、role" autocomplete="off" /></label>
           <div class="audit-filter-actions filter-actions"><button type="submit" class="button button-primary button-sm"><.nav_icon name="search" />查询</button><button type="button" class="button button-ghost button-sm" phx-click="reset-operation-log-filter">重置</button></div>
         </form>
@@ -388,14 +392,13 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.System do
         </.list_toolbar>
         <header class="card-header table-card-heading">
           <div><h2 id="operation-logs-title">操作审计</h2><p>共 <%= @operation_log_total %> 条记录</p></div>
-          <span class="badge badge-info">系统 API</span>
         </header>
         <%= if @operation_log_rows == [] do %>
           <p class="audit-empty table-empty" role="status"><strong>暂无操作日志数据</strong><span>新的操作记录会显示在这里。</span></p>
         <% else %>
-          <div class="audit-table-wrap" role="region" tabindex="0" aria-label="操作日志列表"><table class="audit-table"><caption class="sr-only">操作日志列表</caption><thead><tr><th scope="col">时间</th><th scope="col">操作用户</th><th scope="col">动作</th><th scope="col">资源</th><th scope="col">资源 ID</th><th scope="col">操作详情</th></tr></thead><tbody>
+          <div class="audit-table-wrap" role="region" tabindex="0" aria-labelledby="operation-logs-title"><table class="audit-table"><caption class="sr-only">操作日志列表</caption><thead><tr><th scope="col">时间</th><th scope="col">操作用户</th><th scope="col">动作</th><th scope="col">资源</th><th scope="col">资源 ID</th><th scope="col">操作结果</th><th scope="col">来源</th></tr></thead><tbody>
               <%= for log <- @operation_log_rows do %>
-              <tr><td class="audit-time"><%= audit_value(log["createdAt"]) %></td><td class="audit-actor"><%= audit_value(log["actorUsername"]) %></td><td><span class="badge badge-neutral"><%= audit_value(log["action"]) %></span></td><td class="audit-resource"><%= audit_value(log["resource"]) %></td><td class="audit-resource-id"><%= audit_value(log["resourceId"]) %></td><td class="audit-detail"><%= audit_value(log["detail"]) %></td></tr>
+              <tr><td class="audit-time"><%= audit_value(log["createdAt"]) %></td><td class="audit-actor"><%= audit_value(log["actorUsername"]) %></td><td><span class="badge badge-neutral"><%= audit_value(log["action"]) %></span></td><td class="audit-resource"><%= audit_value(log["resource"]) %></td><td class="audit-resource-id"><%= audit_value(log["resourceId"]) %></td><td class="audit-detail"><%= audit_value(log["detail"]) %></td><td><%= audit_value(log["source"]) %></td></tr>
             <% end %>
           </tbody></table></div>
           <.pagination panel="operation-logs" page_num={min(@operation_page_num, page_count(@operation_log_total, @page_size))} page_size={@page_size} total={@operation_log_total} />

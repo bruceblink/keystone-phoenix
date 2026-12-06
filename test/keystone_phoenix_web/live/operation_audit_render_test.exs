@@ -17,13 +17,14 @@ defmodule KeystonePhoenixWeb.OperationAuditRenderTest do
             "businessTypeStr" => "修改",
             "requestMethod" => "POST",
             "requestModule" => "user",
-            "userId" => "target-user-id",
-            "resourceId" => "legacy-resource-id",
+            "userId" => "actor-user-id",
+            "resourceId" => "target-user-id",
             "operationResult" => "用户资料已更新",
             "operationParam" => "请求参数",
             "operationTime" => "2026-11-18 10:30:00",
             "username" => "operator",
-            "requestUrl" => "/legacy-resource-url",
+            "requestUrl" => "/internal-resource-url",
+            "auditSource" => "LiveView",
             "status" => 1
           },
           %{"operationId" => "audit-missing"}
@@ -46,7 +47,9 @@ defmodule KeystonePhoenixWeb.OperationAuditRenderTest do
     assert mapped_row =~ ~s(<td class="audit-resource-id">target-user-id</td>)
     assert mapped_row =~ ~s(<td class="audit-detail">用户资料已更新</td>)
     refute mapped_row =~ "POST"
-    refute mapped_row =~ "legacy-resource"
+    assert mapped_row =~ "<td>LiveView</td>"
+    refute mapped_row =~ "actor-user-id"
+    refute mapped_row =~ "internal-resource-url"
 
     assert missing_row =~ ~s(<td class="audit-time">—</td>)
     assert missing_row =~ ~s(<td class="audit-actor">—</td>)

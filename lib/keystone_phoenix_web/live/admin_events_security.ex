@@ -10,6 +10,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Security do
   alias KeystonePhoenixWeb.Live.AdminEvents.ApiKeyPageLoader
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.LoginNotifications
 
   def handle_event("refresh-api-keys", _params, socket) do
@@ -65,7 +66,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Security do
               {:error, :scope_exceeds_permissions}
             end
 
-          case result do
+          case OperationAudit.record(result, socket, {"api-key", "create"}) do
             {:ok, issued} ->
               socket =
                 load_page(
@@ -104,7 +105,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Security do
 
   def handle_event("rotate-api-key", %{"id" => id}, socket) do
     if Support.permission_socket?(socket, "api-key:rotate") do
-      case ApiKey.rotate(current_user_id(socket), id, authorization(socket)) do
+      result = ApiKey.rotate(current_user_id(socket), id, authorization(socket))
+
+      case OperationAudit.record(result, socket, {"api-key", "rotate"}, id) do
         {:ok, issued} ->
           socket =
             load_page(
@@ -128,7 +131,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Security do
 
   def handle_event("revoke-api-key", %{"id" => id}, socket) do
     if Support.permission_socket?(socket, "api-key:revoke") do
-      case ApiKey.revoke(current_user_id(socket), id, authorization(socket)) do
+      result = ApiKey.revoke(current_user_id(socket), id, authorization(socket))
+
+      case OperationAudit.record(result, socket, {"api-key", "revoke"}, id) do
         :ok ->
           socket =
             load_page(

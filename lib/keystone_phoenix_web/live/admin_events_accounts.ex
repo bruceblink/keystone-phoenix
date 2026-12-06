@@ -11,6 +11,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
   alias KeystonePhoenixWeb.Live.AdminEvents.AccountsRoles
   alias KeystonePhoenixWeb.Live.AdminEvents.AccountsUserDeletion
   alias KeystonePhoenixWeb.Live.Authentication
+  alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminPages.AccountReload
@@ -71,7 +72,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
 
   def handle_event("export-users", params, socket) do
     if Support.permission_socket?(socket, "user:export") do
-      case UserController.export_workbook(params, principal(socket)) do
+      result = UserController.export_workbook(params, principal(socket))
+
+      case OperationAudit.record(result, socket, {"user", "export"}) do
         {:ok, binary} ->
           {:noreply,
            push_event(socket, "download-xlsx", %{
@@ -213,7 +216,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
           {:error, :data_scope_denied}
         end
 
-      case result do
+      case OperationAudit.record(result, socket, {"user", "update-status"}, user_id) do
         {:ok, _user} ->
           if to_string(socket.assigns.current_user["userId"]) == user_id and status in [0, "0"] do
             {:noreply, Support.expire_authentication(socket, "当前账号已停用，请联系管理员")}
@@ -255,7 +258,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
           {:error, :data_scope_denied}
         end
 
-      case result do
+      case OperationAudit.record(result, socket, {"user", "reset-password"}, user_id) do
         {:ok, _user} ->
           if to_string(socket.assigns.current_user["userId"]) == to_string(user_id) do
             {:noreply, Support.expire_authentication(socket, "密码已重置，请重新登录")}
@@ -300,11 +303,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
              assign(socket, profile_feedback: Support.form_error({:error, :unavailable}))}
 
           :allowed ->
-            case User.update_password(
-                   socket.assigns.current_user["userId"],
-                   params,
-                   authorization: self_authorization(socket)
-                 ) do
+            user_id = socket.assigns.current_user["userId"]
+
+            result =
+              User.update_password(user_id, params, authorization: self_authorization(socket))
+
+            case OperationAudit.record(result, socket, {"profile", "update-password"}, user_id) do
               {:ok, _user} ->
                 {:noreply, Support.expire_authentication(socket, "密码已更新，请重新登录")}
 
@@ -325,11 +329,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
     if Support.authenticated_socket?(socket) do
       previous_avatar = socket.assigns.current_user["avatar"]
 
-      case User.update_avatar(
-             socket.assigns.current_user["userId"],
-             avatar,
-             authorization: self_authorization(socket)
-           ) do
+      user_id = socket.assigns.current_user["userId"]
+      result = User.update_avatar(user_id, avatar, authorization: self_authorization(socket))
+
+      case OperationAudit.record(result, socket, {"profile", "update-avatar"}, user_id) do
         {:ok, _user} ->
           if is_binary(previous_avatar) and previous_avatar != avatar,
             do: Upload.delete_avatar(previous_avatar)
@@ -361,23 +364,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
             content_type: entry.client_type
           }
 
-          with {:ok, avatar_url} <- Upload.store_avatar(upload) do
-            case User.update_avatar(user_id, avatar_url,
-                   authorization: self_authorization(socket)
-                 ) do
-              {:ok, _user} ->
-                if is_binary(previous_avatar) and previous_avatar != avatar_url,
-                  do: Upload.delete_avatar(previous_avatar)
+          result = ProfileEvents.store_avatar(socket, upload, user_id, previous_avatar)
+          result = OperationAudit.record(result, socket, {"profile", "update-avatar"}, user_id)
 
-                {:ok, avatar_url}
-
-              {:error, reason} ->
-                Upload.delete_avatar(avatar_url)
-                {:ok, {:error, reason}}
-            end
-          else
-            {:error, reason} ->
-              {:ok, {:error, reason}}
+          case result do
+            {:ok, url} -> {:ok, url}
+            {:error, _reason} -> {:ok, result}
           end
         end)
 
@@ -406,6 +398,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
     results =
       consume_uploaded_entries(socket, :user_import, fn %{path: path}, entry ->
         upload_result = UserController.import_file(path, entry.client_name, principal(socket))
+        upload_result = OperationAudit.record(upload_result, socket, {"user", "import"})
         {:ok, upload_result}
       end)
 
@@ -482,13 +475,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
 
   defp delete_users(socket, user_ids) do
     if Support.permission_socket?(socket, "user:delete") do
-      case if(Authz.scope_allowed?(socket.assigns.current_user, :users, user_ids),
-             do:
-               User.delete_users(user_ids,
-                 authorization: authorization(socket, "user:delete")
-               ),
-             else: {:error, :data_scope_denied}
-           ) do
+      result =
+        if Authz.scope_allowed?(socket.assigns.current_user, :users, user_ids) do
+          User.delete_users(user_ids, authorization: authorization(socket, "user:delete"))
+        else
+          {:error, :data_scope_denied}
+        end
+
+      case OperationAudit.record(result, socket, {"user", "delete"}, user_ids) do
         :ok ->
           {:noreply,
            AccountsPagination.assign_reloaded(
@@ -539,7 +533,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
                 {:error, :data_scope_denied}
             end
 
-          case result do
+          action = if user_id == "", do: "create", else: "update"
+
+          case OperationAudit.record(result, socket, {"user", action}, user_id) do
             {:ok, _user} ->
               {:noreply,
                AccountsPagination.assign_reloaded(

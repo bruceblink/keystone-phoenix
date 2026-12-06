@@ -5,6 +5,7 @@ defmodule KeystonePhoenixWeb.AdminConfigPermissionLiveTest do
 
   alias KeystonePhoenix.Config.SysConfig
   alias KeystonePhoenix.Identity
+  alias KeystonePhoenix.Log.SysOperationLog
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Authz.{SysPermission, SysRolePermission}
   alias KeystonePhoenix.Role.SysRole
@@ -46,6 +47,18 @@ defmodule KeystonePhoenixWeb.AdminConfigPermissionLiveTest do
     assert has_element?(view, "code.config-key", "live.config.create_only")
     refute has_element?(view, "button[phx-click='edit-config']")
     refute has_element?(view, "button[phx-click='delete-config']")
+
+    # 导航和打开表单不落库，已完成的配置新增只保存一条记录。
+    config = Repo.get_by!(SysConfig, config_key: "live.config.create_only")
+    assert [log] = Repo.all_by(SysOperationLog, user_id: user.user_id)
+    assert log.username == user.username
+    assert log.called_method == "config:create"
+    assert log.status == 1
+
+    assert %{"source" => "LiveView", "resourceId" => resource_id} =
+             Jason.decode!(log.operation_param)
+
+    assert resource_id == config.config_id
   end
 
   @tag :integration

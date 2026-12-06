@@ -10,28 +10,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
   alias KeystonePhoenixWeb.Live.AdminPages.FilterNavigation
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.OperationAudit
+  alias KeystonePhoenixWeb.OperationAuditWorkbook
 
   @login_headers ["ID", "用户名", "IP 地址", "登录地点", "操作系统", "浏览器", "状态", "说明", "登录时间"]
-  @operation_headers [
-    "ID",
-    "业务类型",
-    "请求方法",
-    "请求模块",
-    "请求地址",
-    "调用方法",
-    "操作人类型",
-    "用户 ID",
-    "用户名",
-    "IP 地址",
-    "IP 地点",
-    "部门 ID",
-    "部门",
-    "操作参数",
-    "操作结果",
-    "状态",
-    "错误堆栈",
-    "操作时间"
-  ]
 
   def handle_event("filter-login-logs", params, socket) do
     if Support.panel_allowed?(socket, "login-logs") do
@@ -213,27 +195,26 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
           do: &Log.list_login_logs_for_export/2,
           else: &Log.list_operation_logs_for_export/2
 
-      case Excel.all_rows_result(fn page -> fetcher.(page, authorization) end, filters) do
-        {:ok, rows} ->
+      result =
+        with {:ok, rows} <-
+               Excel.all_rows_result(fn page -> fetcher.(page, authorization) end, filters) do
           {filename, headers, export_rows} = export_payload(kind, rows)
 
-          case Excel.export(headers, export_rows, filename) do
-            {:ok, binary} ->
-              {:noreply,
-               push_event(socket, "download-xlsx", %{
-                 filename: filename,
-                 content: Base.encode64(binary),
-                 content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-               })}
-
-            {:error, reason} ->
-              {:noreply,
-               assign(
-                 socket,
-                 log_feedback:
-                   Feedback.error(:service_unavailable, "Excel 导出失败：#{inspect(reason)}")
-               )}
+          with {:ok, binary} <- Excel.export(headers, export_rows, filename) do
+            {:ok, {filename, binary}}
           end
+        end
+
+      [resource, "export"] = String.split(permission, ":")
+
+      case OperationAudit.record(result, socket, {resource, "export"}) do
+        {:ok, {filename, binary}} ->
+          {:noreply,
+           push_event(socket, "download-xlsx", %{
+             filename: filename,
+             content: Base.encode64(binary),
+             content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+           })}
 
         {:error, reason} ->
           {:noreply,
@@ -251,7 +232,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
     do: {"login-logs.xlsx", @login_headers, Enum.map(rows, &login_row/1)}
 
   defp export_payload(:operation, rows),
-    do: {"operation-logs.xlsx", @operation_headers, Enum.map(rows, &operation_row/1)}
+    do:
+      {"operation-logs.xlsx", OperationAuditWorkbook.headers(),
+       Enum.map(rows, &OperationAuditWorkbook.row/1)}
 
   defp login_row(row),
     do: [
@@ -264,28 +247,6 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
       row["statusStr"],
       row["msg"],
       row["loginTime"]
-    ]
-
-  defp operation_row(row),
-    do: [
-      row["operationId"],
-      row["businessTypeStr"],
-      row["requestMethod"],
-      row["requestModule"],
-      row["requestUrl"],
-      row["calledMethod"],
-      row["operatorTypeStr"],
-      row["userId"],
-      row["username"],
-      row["operatorIp"],
-      row["operatorLocation"],
-      row["deptId"],
-      row["deptName"],
-      row["operationParam"],
-      row["operationResult"],
-      row["statusStr"],
-      row["errorStack"],
-      row["operationTime"]
     ]
 
   @doc "将登录日志的页面筛选值转换为查询参数。"

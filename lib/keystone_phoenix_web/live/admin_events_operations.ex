@@ -7,9 +7,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminPages.FilterNavigation
   alias KeystonePhoenixWeb.Live.AdminEvents.OperationsDeletion
+  alias KeystonePhoenixWeb.Live.AdminEvents.OperationsRun
   alias KeystonePhoenixWeb.Live.AdminEvents.OperationsSelection
   alias KeystonePhoenixWeb.Live.AdminReadSupport, as: ReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.OperationAudit
 
   def handle_event("refresh-jobs", _params, socket) do
     if Support.panel_allowed?(socket, "jobs") do
@@ -183,7 +185,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
           do: Job.create_job(params, authorization(socket, "job:create")),
           else: Job.update_job(job_id, params, authorization(socket, "job:update"))
 
-      case result do
+      action = if job_id == "", do: "create", else: "update"
+
+      case OperationAudit.record(result, socket, {"job", action}, job_id) do
         {:ok, _job} ->
           {:noreply,
            assign(socket,
@@ -205,7 +209,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
 
   def handle_event("delete-job", %{"job-id" => job_id}, socket) do
     if Support.permission_socket?(socket, "job:delete") do
-      case Job.delete_jobs([job_id], authorization(socket, "job:delete")) do
+      result = Job.delete_jobs([job_id], authorization(socket, "job:delete"))
+
+      case OperationAudit.record(result, socket, {"job", "delete"}, job_id) do
         :ok ->
           {:noreply,
            assign(socket,
@@ -225,52 +231,15 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
     end
   end
 
-  def handle_event("run-job", %{"job-id" => job_id}, socket) do
-    if Support.permission_socket?(socket, "job:run") do
-      case Job.get_job(job_id, Support.authorization_options(socket, "job:read")) do
-        {:ok, %{status: 0}} ->
-          {:noreply,
-           assign(
-             socket,
-             job_feedback: Feedback.error(:resource_conflict, "任务已暂停，无法手动执行")
-           )}
-
-        {:ok, _job} ->
-          live_view = self()
-
-          case Task.Supervisor.start_child(KeystonePhoenix.JobTaskSupervisor, fn ->
-                 result = Job.run_job(job_id, authorization(socket, "job:run"))
-                 send(live_view, {:admin_job_finished, job_id, result})
-               end) do
-            {:ok, _pid} ->
-              {:noreply, assign(socket, job_feedback: "任务已提交，执行结果将自动刷新")}
-
-            {:error, reason} ->
-              {:noreply,
-               assign(
-                 socket,
-                 job_feedback: Feedback.error(:service_unavailable, "任务无法启动：#{inspect(reason)}")
-               )}
-          end
-
-        {:error, :not_found} ->
-          {:noreply, assign(socket, job_feedback: Feedback.error(:resource_not_found, "找不到指定任务"))}
-
-        {:error, :data_scope_denied} ->
-          {:noreply, assign(socket, job_feedback: Feedback.error(:data_scope_denied, "没有数据权限"))}
-
-        {:error, :permission_denied} ->
-          {:noreply, assign(socket, job_feedback: Feedback.error(:permission_denied, "没有操作权限"))}
-      end
-    else
-      {:noreply, socket}
-    end
-  end
+  def handle_event("run-job", %{"job-id" => job_id}, socket),
+    do: OperationsRun.handle(socket, job_id)
 
   def handle_event("cancel-job", %{"job-id" => job_id}, socket) do
     if Support.permission_socket?(socket, "job:run") do
+      result = Job.cancel_job(job_id, authorization(socket, "job:run"))
+
       feedback =
-        case Job.cancel_job(job_id, authorization(socket, "job:run")) do
+        case OperationAudit.record(result, socket, {"job", "cancel"}, job_id) do
           :ok -> "任务已取消"
           {:error, :invalid_id} -> Feedback.error(:validation_failed, "任务编号无效")
           :not_found -> Feedback.error(:resource_conflict, "没有正在运行的任务")
@@ -284,12 +253,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
 
   def handle_event("toggle-job-status", %{"job-id" => job_id, "status" => status}, socket) do
     if Support.permission_socket?(socket, "job:update-status") do
+      result = Job.update_job_status(job_id, status, authorization(socket, "job:update-status"))
+
       feedback =
-        case Job.update_job_status(
-               job_id,
-               status,
-               authorization(socket, "job:update-status")
-             ) do
+        case OperationAudit.record(result, socket, {"job", "update-status"}, job_id) do
           {:ok, _job} ->
             "任务状态已更新"
 
@@ -374,11 +341,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
 
   def handle_event("logout-online-user", %{"token-id" => token_id}, socket) do
     if Support.permission_socket?(socket, "online-session:revoke") do
+      result =
+        Monitor.logout_online_user(token_id, authorization(socket, "online-session:revoke"))
+
       feedback =
-        case Monitor.logout_online_user(
-               token_id,
-               authorization(socket, "online-session:revoke")
-             ) do
+        case OperationAudit.record(result, socket, {"online-session", "revoke-session"}, token_id) do
           :ok ->
             "在线会话已强制下线"
 

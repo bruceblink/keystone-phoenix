@@ -32,28 +32,9 @@ defmodule KeystonePhoenixWeb.LogController do
   alias KeystonePhoenixWeb.ExcelResponse
   alias KeystonePhoenixWeb.NativeContract
   alias KeystonePhoenixWeb.NativeObservabilityContract
+  alias KeystonePhoenixWeb.OperationAuditWorkbook
 
   @login_export_headers ["ID", "用户名", "ip地址", "登录地点", "操作系统", "浏览器", "状态", "描述", "登录时间"]
-  @operation_export_headers [
-    "ID",
-    "业务类型",
-    "请求方法",
-    "请求模块",
-    "请求地址",
-    "调用方法",
-    "操作人类型",
-    "用户ID",
-    "用户名",
-    "ip地址",
-    "ip地点",
-    "部门ID",
-    "部门",
-    "操作参数",
-    "操作结果",
-    "状态",
-    "错误堆栈",
-    "操作时间"
-  ]
 
   @doc "Returns login audit records."
   def login_logs(conn, params) do
@@ -124,8 +105,8 @@ defmodule KeystonePhoenixWeb.LogController do
             ExcelResponse.send_xlsx(
               conn,
               "operation-logs.xlsx",
-              @operation_export_headers,
-              Enum.map(rows, &operation_export_row/1)
+              OperationAuditWorkbook.headers(),
+              Enum.map(rows, &OperationAuditWorkbook.row/1)
             )
 
           {:error, reason} ->
@@ -176,60 +157,11 @@ defmodule KeystonePhoenixWeb.LogController do
     ]
   end
 
-  defp operation_export_row(row) do
-    [
-      row["operationId"],
-      business_type_label(row["businessType"]),
-      row["requestMethodStr"] || request_method_label(row["requestMethod"]),
-      row["requestModule"],
-      row["requestUrl"],
-      row["calledMethod"],
-      operator_type_label(row["operatorType"]),
-      row["userId"],
-      row["username"],
-      row["operatorIp"],
-      row["operatorLocation"],
-      row["deptId"],
-      row["deptName"],
-      row["operationParam"],
-      row["operationResult"],
-      operation_status_label(row["status"]),
-      row["errorStack"],
-      row["operationTime"]
-    ]
-  end
-
   defp login_status_label(1), do: "登录成功"
   defp login_status_label(2), do: "退出成功"
   defp login_status_label(3), do: "注册"
   defp login_status_label(0), do: "登录失败"
   defp login_status_label(status), do: to_string(status || "")
-
-  defp operation_status_label(1), do: "成功"
-  defp operation_status_label(0), do: "失败"
-  defp operation_status_label(status), do: to_string(status || "")
-
-  defp request_method_label(1), do: "GET"
-  defp request_method_label(2), do: "POST"
-  defp request_method_label(3), do: "PUT"
-  defp request_method_label(4), do: "DELETE"
-  defp request_method_label(_status), do: "UNKNOWN"
-
-  defp business_type_label(0), do: "其他操作"
-  defp business_type_label(1), do: "添加"
-  defp business_type_label(2), do: "修改"
-  defp business_type_label(3), do: "删除"
-  defp business_type_label(4), do: "授权"
-  defp business_type_label(5), do: "导出"
-  defp business_type_label(6), do: "导入"
-  defp business_type_label(7), do: "强退"
-  defp business_type_label(8), do: "清空"
-  defp business_type_label(type), do: to_string(type || "")
-
-  defp operator_type_label(1), do: "其他"
-  defp operator_type_label(2), do: "Web用户"
-  defp operator_type_label(3), do: "手机端用户"
-  defp operator_type_label(type), do: to_string(type || "")
 
   defp render_error(conn, :invalid_ids) do
     conn
