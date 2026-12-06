@@ -40,7 +40,7 @@ defmodule KeystonePhoenixWeb.LoginInitialPasswordTest do
     assert has_element?(view, ".initial-password-panel", "账号：#{user.username}")
     refute has_element?(view, "nav[aria-label='主导航']")
     assert live_socket(view).assigns.initial_password_required
-    assert live_socket(view).assigns.password == ""
+    refute Map.has_key?(live_socket(view).assigns, :password)
 
     render_submit(view, "change-initial-password", %{
       "currentPassword" => "incorrect-current-password",

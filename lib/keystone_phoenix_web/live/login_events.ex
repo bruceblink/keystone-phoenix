@@ -146,7 +146,6 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
     {:noreply,
      assign(socket,
        username: username,
-       password: "",
        login_error: nil,
        login_notice: nil,
        initial_password_required: true,
@@ -164,14 +163,13 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
   defp handle_login_result(
          {:mfa_required, %{challenge: challenge, username: challenge_username}},
          _username,
-         password,
+         _password,
          force_login,
          socket
        ) do
     {:noreply,
      assign(socket,
        username: challenge_username,
-       password: password,
        login_error: nil,
        login_confirm_open: false,
        pending_login: nil,
@@ -253,7 +251,6 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
      |> Authentication.refresh_captcha()
      |> assign(
        username: username,
-       password: "",
        login_error: message,
        login_notice: nil,
        initial_password_required: false,
@@ -424,7 +421,6 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
     |> LoginNotifications.cancel()
     |> assign(
       username: username,
-      password: "",
       login_error: nil,
       login_notice: nil,
       initial_password_required: false,

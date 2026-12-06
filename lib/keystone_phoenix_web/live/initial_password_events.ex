@@ -36,8 +36,7 @@ defmodule KeystonePhoenixWeb.Live.InitialPasswordEvents do
        initial_password_required: false,
        initial_password_error: nil,
        login_error: nil,
-       login_notice: nil,
-       password: ""
+       login_notice: nil
      )}
   end
 
@@ -64,8 +63,7 @@ defmodule KeystonePhoenixWeb.Live.InitialPasswordEvents do
        initial_password_required: false,
        initial_password_error: nil,
        login_error: nil,
-       login_notice: "密码已更新，请使用新密码登录",
-       password: ""
+       login_notice: "密码已更新，请使用新密码登录"
      )}
   end
 

@@ -12,8 +12,8 @@ defmodule KeystonePhoenixWeb.Live.LoginState do
     |> KeystonePhoenixWeb.LoginNotifications.cancel()
     |> KeystonePhoenixWeb.Live.AdminEvents.ApiKeyExpiryTimer.cancel()
     |> assign(
-      username: "operator",
-      password: "keystone",
+      # 首次打开或退出会话时，登录表单从空白用户名开始。
+      username: "",
       login_error: nil,
       login_notice: nil,
       restoring_session: false,

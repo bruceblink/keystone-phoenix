@@ -13,8 +13,13 @@ defmodule KeystonePhoenixWeb.LoginLiveTest do
     assert has_element?(view, ".login-intro .brand-mark svg")
     assert has_element?(view, ".login-card .brand-mark-small svg")
     assert has_element?(view, "#login-form")
-    assert has_element?(view, "#username[value='operator']")
-    assert has_element?(view, "#password[value='keystone']")
+    # 首次渲染保留真实凭据的自动填充语义，页面本身不提供示例值。
+    assert has_element?(view, "#username[autocomplete='username']")
+    assert has_element?(view, "#password[type='password'][autocomplete='current-password']")
+    refute has_element?(view, "#username[value]:not([value=''])")
+    refute has_element?(view, "#password[value]")
+    refute has_element?(view, "#username[placeholder]")
+    refute has_element?(view, "#password[placeholder]")
     assert has_element?(view, "#login-form label", "用户名")
     refute has_element?(view, "nav[aria-label='主导航']")
   end
