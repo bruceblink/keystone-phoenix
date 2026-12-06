@@ -5,12 +5,14 @@ defmodule KeystonePhoenixWeb.Live.LoginState do
 
   alias KeystonePhoenix.Job
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.MonitorSupport
 
   def reset(socket) do
     socket
     |> cancel_avatar_uploads()
     |> KeystonePhoenixWeb.LoginNotifications.cancel()
     |> KeystonePhoenixWeb.Live.AdminEvents.ApiKeyExpiryTimer.cancel()
+    |> MonitorSupport.cancel_load()
     |> assign(
       # 首次打开或退出会话时，登录表单从空白用户名开始。
       username: "",
@@ -205,12 +207,6 @@ defmodule KeystonePhoenixWeb.Live.LoginState do
       network_status: %{},
       monitor_overall_status: nil,
       monitor_help_open: false,
-      security_access: false,
-      security_metrics: %{},
-      security_api_keys: %{},
-      security_event_rows: [],
-      security_event_total: 0,
-      monitor_loaded: false,
       monitor_resource_states: %{},
       monitor_feedback: nil,
       monitor_loading: false,

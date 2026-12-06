@@ -340,20 +340,19 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
 
   def handle_event("refresh-monitor", _params, socket) do
     if Support.monitor_access?(socket) do
-      socket =
-        assign(socket,
-          page_nums: Map.put(socket.assigns.page_nums, "online-users", 1),
-          monitor_loading: true,
-          monitor_initial_error: nil
-        )
-
+      socket = assign(socket, page_nums: Map.put(socket.assigns.page_nums, "online-users", 1))
       {:noreply, Support.assign_monitor(socket)}
     else
       {:noreply, socket}
     end
   end
 
-  def handle_event("retry-monitor", %{"resource" => resource}, socket) do
+  # 完整快照读取期间，由该次读取更新卡片，避免上一次的重试覆盖新结果。
+  def handle_event(
+        "retry-monitor",
+        %{"resource" => resource},
+        %{assigns: %{active_panel: "monitor", monitor_loading: false}} = socket
+      ) do
     case resource do
       "server" -> {:noreply, Support.assign_monitor_resource(socket, :server)}
       "network" -> {:noreply, Support.assign_monitor_resource(socket, :network)}
@@ -362,6 +361,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
       _other -> {:noreply, socket}
     end
   end
+
+  def handle_event("retry-monitor", %{"resource" => _resource}, socket), do: {:noreply, socket}
 
   def handle_event("retry-monitor", params, socket),
     do: handle_event("refresh-monitor", params, socket)

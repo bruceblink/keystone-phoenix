@@ -98,6 +98,22 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Navigation do
     end
   end
 
+  attr :panel, :string, required: true
+  attr :icon, :string, required: true
+  attr :label, :string, required: true
+  attr :active, :boolean, required: true
+
+  # 点击时浏览器显示等待提示；收到服务端结果后更新当前页标记。
+  def panel_button(assigns) do
+    ~H"""
+    <button type="button" class={["nav-item", @active && "nav-item-active"]} phx-click="show-panel" phx-value-panel={@panel} aria-current={if @active, do: "page"}>
+      <span class="nav-icon" aria-hidden="true"><.nav_icon name={@icon} /></span>
+      <span class="nav-item-label">{@label}</span>
+      <span class="nav-item-loading" aria-hidden="true">正在打开…</span>
+    </button>
+    """
+  end
+
   @doc "渲染与 admin-web 对齐的 Lucide 风格侧栏图标。"
   attr :name, :string, required: true
 

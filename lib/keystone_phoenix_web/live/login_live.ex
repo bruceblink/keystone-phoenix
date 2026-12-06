@@ -9,7 +9,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
   import KeystonePhoenixWeb.Live.AdminPages.InitialPassword
   import KeystonePhoenixWeb.Live.AdminPages.Organization
   import KeystonePhoenixWeb.Live.AdminPages.System
-  import KeystonePhoenixWeb.Live.AdminPages.Navigation, only: [nav_icon: 1]
+  import KeystonePhoenixWeb.Live.AdminPages.Navigation, only: [nav_icon: 1, panel_button: 1]
 
   alias KeystonePhoenix.Auth
   alias KeystonePhoenix.Auth.LoginLimiter
@@ -27,6 +27,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
   alias KeystonePhoenixWeb.Live.AdminEvents.Security, as: SecurityEvents
   alias KeystonePhoenixWeb.Live.LoginEvents
   alias KeystonePhoenixWeb.Live.LoginPanelNavigation
+  alias KeystonePhoenixWeb.Live.MonitorSupport
 
   @impl true
   def mount(_params, session, socket) do
@@ -163,79 +164,8 @@ defmodule KeystonePhoenixWeb.LoginLive do
   def handle_event("retry-notification-read", _params, socket),
     do: LoginNotifications.retry_read(socket)
 
-  def handle_event("show-panel", %{"panel" => panel}, socket)
-      when panel in [
-             "overview",
-             "dashboard",
-             "depts",
-             "posts",
-             "roles",
-             "menus",
-             "api-keys",
-             "notices",
-             "logs",
-             "login-logs",
-             "operation-logs",
-             "users",
-             "configs",
-             "dicts",
-             "jobs",
-             "job-logs",
-             "profile",
-             "monitor"
-           ] do
-    panel = Navigation.normalize_panel(panel)
-
-    if AdminSupport.panel_allowed?(socket, panel) do
-      socket =
-        socket
-        |> KeystonePhoenixWeb.Live.AdminEvents.ApiKeyExpiryTimer.cancel()
-        |> assign(sidebar_open: false)
-
-      cond do
-        panel == "profile" ->
-          {:noreply, AdminSupport.assign_profile(socket)}
-
-        panel == "monitor" ->
-          socket = assign(socket, page_nums: Map.put(socket.assigns.page_nums, "online-users", 1))
-          {:noreply, AdminSupport.assign_monitor(socket)}
-
-        panel in ["login-logs", "operation-logs"] ->
-          # 首次打开和再次进入都复用当前审计页的读取与失败反馈。
-          SystemEvents.handle_event("refresh-#{panel}", %{}, assign(socket, active_panel: panel))
-
-        panel == "api-keys" ->
-          SecurityEvents.handle_event(
-            "refresh-api-keys",
-            %{},
-            assign(socket, active_panel: panel, issued_api_key: nil)
-          )
-
-        panel == "notices" ->
-          SystemEvents.handle_event("refresh-notices", %{}, assign(socket, active_panel: panel))
-
-        panel == "jobs" ->
-          OperationsEvents.handle_event("refresh-jobs", %{}, assign(socket, active_panel: panel))
-
-        panel == "users" ->
-          AccountsEvents.handle_event(
-            "filter-users",
-            %{
-              "username" => socket.assigns[:user_query],
-              "displayName" => socket.assigns[:user_display_name_query]
-            },
-            assign(socket, active_panel: panel)
-          )
-
-        true ->
-          {:noreply, assign(socket, active_panel: panel)}
-      end
-    else
-      {:noreply, socket}
-    end
-  end
-
-  def handle_event("show-panel", _params, socket), do: {:noreply, socket}
+  def handle_event("show-panel", params, socket),
+    do: LoginPanelNavigation.show_panel(params, socket)
 
   def handle_event("paginate", %{"panel" => panel, "page" => page}, socket)
       when panel in [
@@ -356,6 +286,9 @@ defmodule KeystonePhoenixWeb.LoginLive do
     do: KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers.paginate(socket, panel, page)
 
   @impl true
+  def handle_async({:monitor_snapshot, request}, result, socket),
+    do: MonitorSupport.handle_snapshot(request, result, socket)
+
   def handle_async(name, result, socket),
     do: LoginNotifications.handle_async(name, result, socket)
 
@@ -425,23 +358,23 @@ defmodule KeystonePhoenixWeb.LoginLive do
                 </div>
                 <%= if Navigation.management_panel_available?(@panel_access) do %>
                   <nav class={"primary-nav#{if @sidebar_open, do: " sidebar-open", else: ""}"} aria-label="主导航">
-                    <button :if={@panel_access["monitor"]} type="button" class={if @active_panel == "monitor", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "monitor", do: "page"} phx-value-panel="monitor"><span class="nav-icon" aria-hidden="true"><.nav_icon name="activity" /></span><span>运行监控</span></button>
-                    <button :if={@panel_access["users"]} type="button" class={if @active_panel == "users", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "users", do: "page"} phx-value-panel="users"><span class="nav-icon" aria-hidden="true"><.nav_icon name="users" /></span><span>用户与权限</span></button>
-                    <button :if={@panel_access["roles"]} type="button" class={if @active_panel == "roles", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "roles", do: "page"} phx-value-panel="roles"><span class="nav-icon" aria-hidden="true"><.nav_icon name="user-cog" /></span><span>角色管理</span></button>
-                    <button :if={@panel_access["depts"]} type="button" class={if @active_panel == "depts", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "depts", do: "page"} phx-value-panel="depts"><span class="nav-icon" aria-hidden="true"><.nav_icon name="building" /></span><span>组织结构</span></button>
-                    <button :if={@panel_access["posts"]} type="button" class={if @active_panel == "posts", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "posts", do: "page"} phx-value-panel="posts"><span class="nav-icon" aria-hidden="true"><.nav_icon name="briefcase" /></span><span>岗位管理</span></button>
-                    <button :if={@panel_access["menus"]} type="button" class={if @active_panel == "menus", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "menus", do: "page"} phx-value-panel="menus"><span class="nav-icon" aria-hidden="true"><.nav_icon name="list-tree" /></span><span>菜单与权限</span></button>
-                    <button :if={@panel_access["api-keys"]} type="button" class={if @active_panel == "api-keys", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "api-keys", do: "page"} phx-value-panel="api-keys"><span class="nav-icon" aria-hidden="true"><.nav_icon name="key" /></span><span>API Key</span></button>
+                    <.panel_button :if={@panel_access["monitor"]} active={@active_panel == "monitor"} panel="monitor" icon="activity" label="运行监控" />
+                    <.panel_button :if={@panel_access["users"]} active={@active_panel == "users"} panel="users" icon="users" label="用户与权限" />
+                    <.panel_button :if={@panel_access["roles"]} active={@active_panel == "roles"} panel="roles" icon="user-cog" label="角色管理" />
+                    <.panel_button :if={@panel_access["depts"]} active={@active_panel == "depts"} panel="depts" icon="building" label="组织结构" />
+                    <.panel_button :if={@panel_access["posts"]} active={@active_panel == "posts"} panel="posts" icon="briefcase" label="岗位管理" />
+                    <.panel_button :if={@panel_access["menus"]} active={@active_panel == "menus"} panel="menus" icon="list-tree" label="菜单与权限" />
+                    <.panel_button :if={@panel_access["api-keys"]} active={@active_panel == "api-keys"} panel="api-keys" icon="key" label="API Key" />
                     <a class="nav-item" href="/api/swagger" target="_blank" rel="noreferrer" phx-click="close-sidebar"><span class="nav-icon" aria-hidden="true"><.nav_icon name="file-text" /></span><span>接口文档</span></a>
                     <span class="nav-section-title nav-label nav-label-spaced">运维审计</span>
-                    <button :if={@panel_access["operation-logs"]} type="button" class={if @active_panel == "operation-logs", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "operation-logs", do: "page"} phx-value-panel="operation-logs"><span class="nav-icon" aria-hidden="true"><.nav_icon name="shield" /></span><span>操作审计</span></button>
-                    <button :if={@panel_access["login-logs"]} type="button" class={if @active_panel == "login-logs", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "login-logs", do: "page"} phx-value-panel="login-logs"><span class="nav-icon" aria-hidden="true"><.nav_icon name="file-clock" /></span><span>登录日志</span></button>
-                    <button :if={@panel_access["jobs"]} type="button" class={if @active_panel == "jobs", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "jobs", do: "page"} phx-value-panel="jobs"><span class="nav-icon" aria-hidden="true"><.nav_icon name="list-checks" /></span><span>定时任务</span></button>
-                    <button :if={@panel_access["configs"]} type="button" class={if @active_panel == "configs", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "configs", do: "page"} phx-value-panel="configs"><span class="nav-icon" aria-hidden="true"><.nav_icon name="settings" /></span><span>系统配置</span></button>
-                    <button :if={@panel_access["dicts"]} type="button" class={if @active_panel == "dicts", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "dicts", do: "page"} phx-value-panel="dicts"><span class="nav-icon" aria-hidden="true"><.nav_icon name="book-open" /></span><span>字典管理</span></button>
-                    <button :if={@panel_access["notices"]} type="button" class={if @active_panel == "notices", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "notices", do: "page"} phx-value-panel="notices"><span class="nav-icon" aria-hidden="true"><.nav_icon name="megaphone" /></span><span>通知公告</span></button>
+                    <.panel_button :if={@panel_access["operation-logs"]} active={@active_panel == "operation-logs"} panel="operation-logs" icon="shield" label="操作审计" />
+                    <.panel_button :if={@panel_access["login-logs"]} active={@active_panel == "login-logs"} panel="login-logs" icon="file-clock" label="登录日志" />
+                    <.panel_button :if={@panel_access["jobs"]} active={@active_panel == "jobs"} panel="jobs" icon="list-checks" label="定时任务" />
+                    <.panel_button :if={@panel_access["configs"]} active={@active_panel == "configs"} panel="configs" icon="settings" label="系统配置" />
+                    <.panel_button :if={@panel_access["dicts"]} active={@active_panel == "dicts"} panel="dicts" icon="book-open" label="字典管理" />
+                    <.panel_button :if={@panel_access["notices"]} active={@active_panel == "notices"} panel="notices" icon="megaphone" label="通知公告" />
                     <span class="nav-section-title nav-label nav-label-spaced">账号</span>
-                    <button :if={@panel_access["profile"]} type="button" class={if @active_panel == "profile", do: "nav-item nav-item-active", else: "nav-item"} phx-click="show-panel" aria-current={if @active_panel == "profile", do: "page"} phx-value-panel="profile"><span class="nav-icon" aria-hidden="true"><.nav_icon name="user-cog" /></span><span>个人资料与密码</span></button>
+                    <.panel_button :if={@panel_access["profile"]} active={@active_panel == "profile"} panel="profile" icon="user-cog" label="个人资料与密码" />
                   </nav>
                 <% else %>
                   <nav class="primary-nav" aria-label="个人模块"></nav>
@@ -469,6 +402,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
                   </div>
                 </header>
                 <main class="shell-main">
+                  <p class="nav-connection-status" role="status">连接已断开。重连后请重新打开菜单。</p>
                   <p :if={@mfa_step_up_notice} id="mfa-step-up-notice" class="notice" role="status"><%= @mfa_step_up_notice %></p>
                   <div :if={@mfa_step_up_required} id="mfa-step-up-panel" class="card" role="alert">
                     <h3>需要二次认证</h3>
@@ -513,7 +447,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
                     <% "jobs" -> %>
                       <.jobs job_rows={@job_rows} job_total={@job_total} job_form={@job_form} job_targets={@job_targets} job_feedback={@job_feedback} job_filter={@job_filter} active_modal={@active_modal} page_num={@page_nums["jobs"]} page_size={@page_sizes["jobs"]} selected_job_ids={@selected_job_ids} selected_job_id={@selected_job_id} selected_job={@selected_job} job_log_rows={@job_log_rows} job_log_total={@job_log_total} job_log_feedback={@job_log_feedback} job_log_page_num={@page_nums["job-logs"]} job_log_page_size={@page_sizes["job-logs"]} read_only={@read_only} />
                     <% "monitor" -> %>
-                      <.monitor monitor_server_info={@monitor_server_info} monitor_cache_info={@monitor_cache_info} monitor_resource_states={@monitor_resource_states} monitor_overall_status={@monitor_overall_status} online_user_rows={@online_user_rows} online_user_total={@online_user_total} online_user_page_num={@page_nums["online-users"]} online_user_page_size={@page_sizes["online-users"]} network_status={@network_status} monitor_help_open={@monitor_help_open} security_access={@security_access} security_metrics={@security_metrics} security_api_keys={@security_api_keys} security_event_rows={@security_event_rows} security_event_total={@security_event_total} monitor_loading={@monitor_loading} monitor_initial_error={@monitor_initial_error} monitor_feedback={@monitor_feedback} read_only={@read_only} />
+                      <.monitor monitor_server_info={@monitor_server_info} monitor_cache_info={@monitor_cache_info} monitor_resource_states={@monitor_resource_states} monitor_overall_status={@monitor_overall_status} online_user_rows={@online_user_rows} online_user_total={@online_user_total} online_user_page_num={@page_nums["online-users"]} online_user_page_size={@page_sizes["online-users"]} network_status={@network_status} monitor_help_open={@monitor_help_open} monitor_loading={@monitor_loading} monitor_initial_error={@monitor_initial_error} monitor_feedback={@monitor_feedback} read_only={@read_only} />
                     <% "profile" -> %>
                       <.profile profile_form={@profile_form} password_form={@password_form} profile_loaded={@profile_loaded} profile_feedback={@profile_feedback} />
                     <% _ -> %>

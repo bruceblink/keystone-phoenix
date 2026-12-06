@@ -2,9 +2,15 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
   @moduledoc "按资源更新监控数据，并保留可重试的失败状态。"
 
   import Phoenix.Component, only: [assign: 2, assign: 3]
+  import Phoenix.LiveView, only: [put_private: 3, start_async: 3]
 
+  require Logger
+
+  alias KeystonePhoenix.Authz.Principal
+  alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot
   alias KeystonePhoenixWeb.Live.AdminSupport
+  alias KeystonePhoenixWeb.Live.Authentication
 
   @monitor_permissions ["cache:refresh", "server:read", "online-session:read", "audit:read"]
   @visible_resources [:server, :network, :cache, :online_users]
@@ -12,40 +18,77 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
     server: [server_info: :monitor_server_info],
     network: [network_status: :network_status],
     cache: [cache_info: :monitor_cache_info],
-    online_users: [online_users: :online_user_rows, online_user_total: :online_user_total],
-    security: [
-      security_metrics: :security_metrics,
-      security_api_keys: :security_api_keys,
-      security_event_rows: :security_event_rows,
-      security_event_total: :security_event_total
-    ]
+    online_users: [online_users: :online_user_rows, online_user_total: :online_user_total]
   }
   @resource_defaults %{
     server: [monitor_server_info: %{}],
     network: [network_status: %{}],
     cache: [monitor_cache_info: %{}],
-    online_users: [online_user_rows: [], online_user_total: 0],
-    security: [
-      security_metrics: %{},
-      security_api_keys: %{},
-      security_event_rows: [],
-      security_event_total: 0
-    ]
+    online_users: [online_user_rows: [], online_user_total: 0]
   }
 
-  # 完整刷新逐项合并结果；一项失败不影响其他已成功读取的数据。
+  # 先显示监控页，再在一个后台任务中读取快照。刷新只保留最新一次请求。
   def assign_monitor(socket, feedback \\ nil) do
-    snapshot =
-      MonitorSnapshot.load(
-        AdminSupport.admin_socket?(socket),
-        List.wrap(socket.assigns[:permissions]),
-        get_in(socket.assigns, [:page_nums, "online-users"]) || 1,
-        get_in(socket.assigns, [:page_sizes, "online-users"]) || 50,
-        AdminSupport.authorization_options(socket)
-      )
+    admin? = AdminSupport.admin_socket?(socket)
+    permissions = socket.assigns.permissions
+    page = socket.assigns.page_nums["online-users"]
+    size = socket.assigns.page_sizes["online-users"]
+    options = AdminSupport.authorization_options(socket)
+    request = :atomics.new(1, [])
 
-    apply_monitor_snapshot(socket, snapshot, feedback)
+    socket
+    |> cancel_load()
+    |> put_private(:monitor_request, request)
+    |> assign(
+      active_panel: "monitor",
+      monitor_loading: true,
+      monitor_initial_error: nil,
+      monitor_feedback: feedback
+    )
+    |> start_async({:monitor_snapshot, request}, fn ->
+      # 四项读取分别授权，同一次快照复用已读取的角色关联。
+      options = update_in(options, [:authorization, :principal], &Principal.from_user/1)
+
+      MonitorSnapshot.load(admin?, permissions, page, size, options, fn ->
+        :atomics.get(request, 1) == 1
+      end)
+    end)
   end
+
+  # 离开或退出时标记任务，等当前读取归还数据库连接后停止后续读取。
+  def cancel_load(%{private: %{monitor_request: request}} = socket) when is_reference(request) do
+    :atomics.put(request, 1, 1)
+    socket |> put_private(:monitor_request, nil) |> assign(monitor_loading: false)
+  end
+
+  def cancel_load(socket), do: socket
+
+  # 后台读取期间会话可能失效。回送快照前沿用 LiveView 的会话校验。
+  def handle_snapshot(request, {:ok, snapshot}, %{private: %{monitor_request: request}} = socket) do
+    socket = put_private(socket, :monitor_request, nil)
+
+    case Authentication.guard_info(:monitor_snapshot, socket) do
+      {:cont, socket} ->
+        {:noreply, apply_monitor_snapshot(socket, snapshot, socket.assigns.monitor_feedback)}
+
+      {:halt, socket} ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_snapshot(request, {:exit, _reason}, %{private: %{monitor_request: request}} = socket) do
+    Logger.warning("monitor snapshot task exited before completion")
+
+    {:noreply,
+     socket
+     |> put_private(:monitor_request, nil)
+     |> assign(
+       monitor_loading: false,
+       monitor_initial_error: Feedback.error(:service_unavailable, "监控快照暂不可用，请重试。")
+     )}
+  end
+
+  def handle_snapshot(_request, _result, socket), do: {:noreply, socket}
 
   # 单项重试只更新对应资源，保留其他数据、权限和失败状态。
   def assign_monitor_resource(socket, resource, feedback \\ nil) do
@@ -71,10 +114,8 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
 
     socket
     |> assign(
-      active_panel: "monitor",
       monitor_loading: false,
       monitor_initial_error: nil,
-      monitor_loaded: true,
       monitor_feedback: feedback
     )
     |> assign_aggregate_status()
@@ -90,13 +131,11 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
         socket
         |> assign_resource_fields(resource, snapshot)
         |> put_resource_state(resource, state)
-        |> assign_security_access(resource, true)
 
       %{status: :forbidden} ->
         socket
         |> assign_defaults(resource)
         |> put_resource_state(resource, state)
-        |> assign_security_access(resource, false)
 
       %{status: :unavailable} ->
         if previous && previous.status in [:available, :stale] do
@@ -106,14 +145,11 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
               message: "#{state.message}当前仍显示上一次成功数据。"
           }
 
-          socket
-          |> put_resource_state(resource, stale_state)
-          |> assign_security_access(resource, true)
+          put_resource_state(socket, resource, stale_state)
         else
           socket
           |> assign_defaults(resource)
           |> put_resource_state(resource, state)
-          |> assign_security_access(resource, true)
         end
 
       _other ->
@@ -142,11 +178,6 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
     states = Map.put(socket.assigns[:monitor_resource_states] || %{}, resource, state)
     assign(socket, monitor_resource_states: states)
   end
-
-  defp assign_security_access(socket, :security, accessible?),
-    do: assign(socket, security_access: accessible?)
-
-  defp assign_security_access(socket, _resource, _accessible?), do: socket
 
   defp assign_aggregate_status(socket) do
     states = socket.assigns.monitor_resource_states

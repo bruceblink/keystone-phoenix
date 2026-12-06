@@ -8,14 +8,18 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
   require Logger
 
   alias KeystonePhoenix.Monitor
-  alias KeystonePhoenix.Security
 
-  @resources [:server, :network, :cache, :online_users, :security]
+  @resources [:server, :network, :cache, :online_users]
 
-  # 每项资源单独查询并合并结果，保留各自的失败和权限状态。
-  def load(admin?, permissions, page_num, page_size, options \\ []) do
-    Enum.reduce(@resources, %{resource_states: %{}}, fn resource, snapshot ->
-      merge(snapshot, load_resource(resource, admin?, permissions, page_num, page_size, options))
+  # 只在资源读取之间响应取消，确保正在使用的数据库连接正常归还。
+  def load(admin?, permissions, page_num, page_size, options, cancelled?) do
+    Enum.reduce_while(@resources, %{resource_states: %{}}, fn resource, snapshot ->
+      if cancelled?.() do
+        {:halt, :cancelled}
+      else
+        result = load_resource(resource, admin?, permissions, page_num, page_size, options)
+        {:cont, merge(snapshot, result)}
+      end
     end)
   end
 
@@ -26,7 +30,6 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
       :network -> load_network(admin?, permissions, options)
       :cache -> load_cache(admin?, permissions, options)
       :online_users -> load_online_users(admin?, permissions, page_num, page_size, options)
-      :security -> load_security(admin?, permissions, options)
       _ -> %{}
     end
   end
@@ -102,36 +105,6 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
 
           _ ->
             {:error, :unavailable}
-        end
-      end
-    )
-  end
-
-  defp load_security(admin?, permissions, options) do
-    read_resource(
-      :security,
-      admin? or "audit:read" in permissions,
-      "安全运营数据",
-      %{
-        security_metrics: %{},
-        security_api_keys: %{},
-        security_event_rows: [],
-        security_event_total: 0
-      },
-      fn ->
-        with {:ok, metrics} <- Security.metrics(options),
-             {:ok, report} <- Security.report(%{"pageNum" => 1, "pageSize" => 20}, options) do
-          events = get_in(report, ["securityEvents", "page"]) || []
-          total = get_in(report, ["securityEvents", "total"]) || 0
-
-          %{
-            security_metrics: metrics,
-            security_api_keys: report["apiKeys"] || %{},
-            security_event_rows: events,
-            security_event_total: total
-          }
-        else
-          {:error, reason} -> {:error, reason}
         end
       end
     )

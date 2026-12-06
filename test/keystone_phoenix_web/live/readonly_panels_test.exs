@@ -139,9 +139,7 @@ defmodule KeystonePhoenixWeb.ReadonlyPanelsTest do
     assert assigns.monitor_cache_info == %{}
     assert assigns.online_user_rows == []
     assert assigns.network_status == %{}
-    assert assigns.security_access == false
-    assert assigns.security_api_keys == %{}
-    assert assigns.security_event_rows == []
+    assert assigns.monitor_resource_states == %{}
   end
 
   test "a read-only user cannot submit a management write", %{conn: conn} do
@@ -267,6 +265,7 @@ defmodule KeystonePhoenixWeb.ReadonlyPanelsTest do
 
     {:ok, server_view, _html} = login_view(conn, server_user)
     render_click(server_view, "show-panel", %{"panel" => "monitor"})
+    render_async(server_view)
     server = live_socket(server_view).assigns
     assert server.monitor_server_info != %{}
     assert server.network_status != %{}
@@ -278,6 +277,7 @@ defmodule KeystonePhoenixWeb.ReadonlyPanelsTest do
 
     {:ok, cache_view, _html} = login_view(conn, cache_user)
     render_click(cache_view, "show-panel", %{"panel" => "monitor"})
+    render_async(cache_view)
     cache = live_socket(cache_view).assigns
     assert cache.monitor_cache_info != %{}
     assert cache.monitor_server_info == %{}
@@ -286,6 +286,7 @@ defmodule KeystonePhoenixWeb.ReadonlyPanelsTest do
 
     {:ok, online_view, _html} = login_view(conn, online_user)
     render_click(online_view, "show-panel", %{"panel" => "monitor"})
+    render_async(online_view)
     online = live_socket(online_view).assigns
     assert online.online_user_rows != []
     assert online.monitor_server_info == %{}
@@ -293,19 +294,23 @@ defmodule KeystonePhoenixWeb.ReadonlyPanelsTest do
     assert {online.network_status, online.monitor_overall_status} == {%{}, "PARTIAL"}
   end
 
-  test "audit readers see the redacted security report in the monitor panel", %{conn: conn} do
+  # 保留审计读权限的监控入口；页面只读取当前显示的监控资源。
+  test "audit-only readers can open the monitor without loading hidden data", %{conn: conn} do
     audit_user = create_monitor_user("audit:read")
     {:ok, view, _html} = login_view(conn, audit_user)
 
-    render_click(view, "show-panel", %{"panel" => "monitor"})
+    html = render_async(view)
     assigns = live_socket(view).assigns
 
-    assert assigns.security_access
-    assert is_integer(assigns.security_metrics["loginFailures"])
-    assert assigns.security_api_keys["rotated"] == 0
-    assert is_integer(assigns.security_event_total)
-    assert render(view) =~ "运行监控"
-    assert render(view) =~ "节点详情"
+    assert assigns.active_panel == "monitor"
+    assert map_size(assigns.monitor_resource_states) == 4
+
+    assert Enum.all?(assigns.monitor_resource_states, fn {_resource, state} ->
+             state.status == :forbidden
+           end)
+
+    assert html =~ "运行监控"
+    assert html =~ "节点详情"
   end
 
   test "administrator can issue, rotate, filter, and revoke API Keys", %{conn: conn} do

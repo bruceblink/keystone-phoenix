@@ -446,7 +446,8 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       read_only: not admin?,
       access_token: tokens.token,
       refresh_token: tokens.refresh_token,
-      active_panel: "monitor",
+      # 导航按请求地址打开授权面板，避免在其他深链接先读一遍监控。
+      active_panel: nil,
       notifications_open: false,
       notifications_loading: false,
       notifications_page: 1,
@@ -463,7 +464,6 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       active_modal: nil
     )
     |> assign_dashboard_data(dashboard)
-    |> load_initial_monitor()
     |> LoginNotifications.refresh()
   end
 
@@ -537,20 +537,8 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       profile_form: socket.assigns.current_user,
       password_form: AdminSupport.empty_password_form(),
       profile_loaded: false,
-      profile_feedback: nil,
-      monitor_loading: false,
-      monitor_initial_error: nil
+      profile_feedback: nil
     )
-  end
-
-  # 登录成功后立即读取默认监控面板，失败时保留可重试状态。
-  defp load_initial_monitor(socket) do
-    if AdminSupport.monitor_access?(socket),
-      do:
-        socket
-        |> assign(monitor_loading: true, monitor_initial_error: nil)
-        |> AdminSupport.assign_monitor(),
-      else: socket
   end
 
   defp challenge_id(%{} = challenge) do

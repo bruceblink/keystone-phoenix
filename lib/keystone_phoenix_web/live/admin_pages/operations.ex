@@ -203,7 +203,6 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Operations do
       |> assign_new(:online_user_page_num, fn -> 1 end)
       |> assign_new(:online_user_page_size, fn -> 50 end)
       |> assign_new(:online_user_total, fn -> length(assigns[:online_user_rows] || []) end)
-      |> assign_new(:security_access, fn -> false end)
       |> assign_new(:monitor_resource_states, fn -> %{} end)
       |> assign_new(:monitor_overall_status, fn -> nil end)
       |> assign_new(:monitor_display_status, fn ->
@@ -228,7 +227,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Operations do
           <p class="page-description">快速判断平台健康，定位异常，并处理在线会话。</p>
         </div>
         <div class="heading-actions">
-          <button type="button" class="button button-secondary button-sm refresh" phx-click="refresh-monitor" phx-disable-with="刷新中…">刷新快照</button>
+          <button type="button" class="button button-secondary button-sm refresh" phx-click="refresh-monitor" phx-disable-with="刷新中…" disabled={@monitor_loading}>刷新快照</button>
           <button type="button" class="button button-ghost button-sm" aria-label="监控帮助" aria-expanded={@monitor_help_open} phx-click="toggle-monitor-help">?</button>
         </div>
       </div>
@@ -239,7 +238,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Operations do
         <button type="button" class="button button-ghost button-sm" aria-label="关闭监控帮助" phx-click="toggle-monitor-help">关闭</button>
       </div>
 
-      <div class="monitor-status-bar">
+      <div :if={!@monitor_loading && is_nil(@monitor_initial_error)} class="monitor-status-bar">
         <div class="status-leading">
           <span class={"status-pulse #{monitor_badge_tone(@monitor_display_status)}"} aria-hidden="true"></span>
           <span class={"badge badge-#{monitor_badge_tone(@monitor_display_status)}"} role="status"><%= monitor_state_short_label(@monitor_display_status) %></span>
@@ -252,6 +251,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Operations do
       </div>
 
       <.monitor_resource_state
+        :if={!@monitor_loading && is_nil(@monitor_initial_error)}
         state={Map.get(@monitor_resource_states, :network, %{status: :available})}
         title="网络状态"
         resource="network"

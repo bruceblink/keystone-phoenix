@@ -3,6 +3,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   import Phoenix.Component, only: [assign: 2]
   alias KeystonePhoenix.Auth.ApiKey
   alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenix.Config
   alias KeystonePhoenix.Dictionary
   alias KeystonePhoenix.Excel
@@ -427,7 +428,8 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def admin_socket?(socket) do
     case socket.assigns[:current_user] do
       user when is_map(user) ->
-        Authz.admin?(Map.put(user, :permissions, List.wrap(socket.assigns[:permissions])))
+        # 事件入口已核对当前会话的权限列表，此处只判断其中是否包含管理员权限。
+        Principal.admin?(Map.put(user, :permissions, List.wrap(socket.assigns[:permissions])))
 
       _ ->
         false

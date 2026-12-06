@@ -29,24 +29,25 @@ defmodule KeystonePhoenix.Menu.RoleAccess do
   end
 
   @doc "返回当前用户全部启用角色的按钮和路由权限并集。"
-  def permissions(user) do
-    role_ids = active_role_ids(user)
+  def permissions(user), do: user |> role_ids() |> permissions_for_role_ids()
 
-    if role_ids == [] do
-      []
-    else
-      from(role_permission in SysRolePermission,
-        join: permission in SysPermission,
-        on: permission.permission_id == role_permission.permission_id,
-        where:
-          role_permission.role_id in ^role_ids and permission.status == 1 and
-            permission.deprecated == false,
-        select: permission.permission,
-        distinct: true,
-        order_by: permission.permission
-      )
-      |> Repo.all()
-    end
+  @doc "复用当前请求已读取的角色关联，在权限查询中同时检查角色和权限是否有效。"
+  def permissions_for_role_ids([]), do: []
+
+  def permissions_for_role_ids(role_ids) do
+    from(role_permission in SysRolePermission,
+      join: permission in SysPermission,
+      on: permission.permission_id == role_permission.permission_id,
+      join: role in SysRole,
+      on: role.role_id == role_permission.role_id,
+      where:
+        role_permission.role_id in ^role_ids and role.status == 1 and role.deleted == false and
+          permission.status == 1 and permission.deprecated == false,
+      select: permission.permission,
+      distinct: true,
+      order_by: permission.permission
+    )
+    |> Repo.all()
   end
 
   # 迁移期间无关联记录的旧主体继续使用 role_id 或 roles 字段。

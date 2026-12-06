@@ -4,17 +4,64 @@ defmodule KeystonePhoenixWeb.Live.LoginPanelNavigation do
   import Phoenix.Component, only: [assign: 2]
 
   alias KeystonePhoenixWeb.Live.AdminEvents.AccountsDeepLinks
+  alias KeystonePhoenixWeb.Live.AdminEvents.Accounts, as: AccountsEvents
   alias KeystonePhoenixWeb.Live.AdminEvents.AuditDeepLinks
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationDeepLinks
   alias KeystonePhoenixWeb.Live.AdminEvents.OperationsDeepLinks
   alias KeystonePhoenixWeb.Live.AdminEvents.Operations, as: OperationsEvents
   alias KeystonePhoenixWeb.Live.AdminEvents.Security, as: SecurityEvents
+  alias KeystonePhoenixWeb.Live.AdminEvents.System, as: SystemEvents
   alias KeystonePhoenixWeb.Live.AdminEvents.ApiKeyExpiryTimer
   alias KeystonePhoenixWeb.Live.AdminPages.FilterNavigation
   alias KeystonePhoenixWeb.Live.AdminPages.Navigation
   alias KeystonePhoenixWeb.Live.AdminPages.Pagination
   alias KeystonePhoenixWeb.Live.AdminSupport
+  alias KeystonePhoenixWeb.Live.MonitorSupport
   alias KeystonePhoenixWeb.LiveViewSessionController
+
+  @click_panels ~w(overview dashboard depts posts roles menus api-keys notices logs login-logs operation-logs users configs dicts jobs job-logs profile monitor)
+
+  @doc "通过侧栏切换授权面板，并保留各页现有的筛选和刷新行为。"
+  def show_panel(%{"panel" => panel}, socket) when panel in @click_panels do
+    panel = Navigation.normalize_panel(panel)
+
+    if AdminSupport.panel_allowed?(socket, panel) do
+      socket
+      |> select_panel(panel)
+      |> assign(sidebar_open: false)
+      |> open_panel(panel)
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def show_panel(_params, socket), do: {:noreply, socket}
+
+  defp open_panel(socket, "monitor") do
+    page_nums = Map.put(socket.assigns.page_nums, "online-users", 1)
+    restore_panel(assign(socket, page_nums: page_nums), "monitor")
+  end
+
+  defp open_panel(socket, panel) when panel in ["login-logs", "operation-logs", "notices"],
+    do: SystemEvents.handle_event("refresh-#{panel}", %{}, socket)
+
+  defp open_panel(socket, "jobs"), do: OperationsEvents.handle_event("refresh-jobs", %{}, socket)
+
+  defp open_panel(socket, "users") do
+    AccountsEvents.handle_event(
+      "filter-users",
+      %{
+        "username" => socket.assigns[:user_query],
+        "displayName" => socket.assigns[:user_display_name_query]
+      },
+      socket
+    )
+  end
+
+  defp open_panel(socket, panel) when panel in ["profile", "api-keys"],
+    do: restore_panel(socket, panel)
+
+  defp open_panel(socket, _panel), do: {:noreply, socket}
 
   # 已登录的 URL 只能选择当前会话可访问的面板；拒绝时清除原查询条件。
   def handle_params(params, uri, socket) do
@@ -113,7 +160,7 @@ defmodule KeystonePhoenixWeb.Live.LoginPanelNavigation do
     page <= Pagination.page_count(Map.get(socket.assigns, total_key, 0), size)
   end
 
-  # 拒绝深链接时先读取默认授权页面，再清理 URL，确保资料页等回退页面完整显示。
+  # 拒绝深链接时打开默认授权页面，再清理 URL 中的原查询条件。
   defp activate_and_redirect(socket, panel, uri) do
     {:noreply, socket} =
       socket
@@ -127,13 +174,22 @@ defmodule KeystonePhoenixWeb.Live.LoginPanelNavigation do
   defp activate_panel(socket, panel, params) do
     socket =
       socket
-      |> ApiKeyExpiryTimer.cancel()
-      |> assign(active_panel: panel)
+      |> select_panel(panel)
       |> assign(FilterNavigation.assigns(panel, params))
       |> FilterNavigation.apply_page(panel, params)
 
     restore_panel(socket, panel)
   end
+
+  # 切换面板时取消上个面板的独立后台工作。
+  defp select_panel(socket, panel) do
+    socket
+    |> ApiKeyExpiryTimer.cancel()
+    |> MonitorSupport.cancel_load()
+    |> assign(active_panel: panel)
+  end
+
+  defp restore_panel(socket, "monitor"), do: {:noreply, MonitorSupport.assign_monitor(socket)}
 
   defp restore_panel(socket, "jobs"),
     do: OperationsDeepLinks.restore_jobs_from_deep_link(socket)

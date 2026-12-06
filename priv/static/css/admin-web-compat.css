@@ -37,6 +37,14 @@
 .app-shell > .sidebar .nav-icon-svg { width: 15px; height: 15px; }
 .app-shell > .sidebar .nav-item:hover .nav-icon { color: #e0e7ff; background: rgba(129, 140, 248, 0.24); }
 .app-shell > .sidebar .nav-item-active .nav-icon { color: #fff; background: rgba(255, 255, 255, 0.18); }
+/* LiveView 在发送点击时添加加载类，在收到回执后清除。 */
+.primary-nav .nav-item-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.primary-nav .nav-item-loading { display: none; margin-left: auto; flex: none; color: var(--cyan); font-size: 11px; }
+.primary-nav .nav-item.phx-click-loading { opacity: 1; color: var(--text); background: #162844; cursor: progress; }
+.primary-nav .nav-item.phx-click-loading .nav-item-loading { display: inline; }
+.nav-connection-status { display: none; padding: 0 12px; color: var(--muted-strong); font-size: 12px; }
+.phx-error .nav-connection-status { display: block; }
+.phx-error .primary-nav .nav-item.phx-click-loading .nav-item-loading { display: none; }
 /* 通知翻页栏沿用 admin-web 的页脚分隔和左右对齐方式。 */
 .notification-pagination { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-top: 1px solid var(--line); }
 .notification-pagination > span { color: var(--muted); font-size: 10px; }

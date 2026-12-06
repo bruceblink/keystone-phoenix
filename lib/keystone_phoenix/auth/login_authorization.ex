@@ -1,7 +1,7 @@
 defmodule KeystonePhoenix.Auth.LoginAuthorization do
   @moduledoc "计算登录角色与权限，并提供 LiveView 校验所需的最小身份字段。"
 
-  alias KeystonePhoenix.Menu
+  alias KeystonePhoenix.Menu.RoleAccess
   alias KeystonePhoenix.Role
   alias KeystonePhoenix.User
   alias KeystonePhoenix.User.RoleMembership
@@ -18,7 +18,7 @@ defmodule KeystonePhoenix.Auth.LoginAuthorization do
     role_keys = role_keys(role_ids, role_key_map)
     preferred_role_key = preferred_role_key(user, role_ids, role_key_map, role_keys)
 
-    {preferred_role_key, role_keys, Menu.permissions_for_user(user)}
+    {preferred_role_key, role_keys, RoleAccess.permissions_for_role_ids(role_ids)}
   end
 
   @doc "返回会话校验用身份字段，不读取岗位、部门和操作人名称。"
