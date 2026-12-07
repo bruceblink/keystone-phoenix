@@ -21,8 +21,8 @@ The dependency versions are locked in [`mix.lock`](mix.lock). `mix.exs` keeps
 the compatible minor version ranges so security and patch releases can be
 updated with the normal Mix workflow.
 
-Phoenix `v1.1.0` 的版本镜像为 `ghcr.io/bruceblink/keystone-phoenix:1.1.0`。
-镜像摘要见 [GitHub Release](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.0)，升级步骤见 [部署手册](docs/04-deployment-runbook.md)。
+Phoenix `v1.1.1` 的版本镜像为 `ghcr.io/bruceblink/keystone-phoenix:1.1.1`。
+镜像摘要见 [GitHub Release](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.1)，升级步骤见 [部署手册](docs/04-deployment-runbook.md)。
 
 ## 管理界面与前端接入
 
@@ -57,7 +57,7 @@ MIX_ENV=prod mix release
 生产镜像由 GitHub Actions 发布工作流构建。准备 [部署手册](docs/04-deployment-runbook.md) 中的运行环境后，使用对应版本的镜像执行迁移并启动服务。
 
 ```bash
-image=ghcr.io/bruceblink/keystone-phoenix:1.1.0
+image=ghcr.io/bruceblink/keystone-phoenix:1.1.1
 docker pull "$image"
 docker run --rm --env-file .env --entrypoint /app/bin/migrate "$image"
 docker run -d --name keystone-phoenix --env-file .env -p 4000:4000 \
@@ -66,7 +66,7 @@ docker run -d --name keystone-phoenix --env-file .env -p 4000:4000 \
 
 GitHub Actions 只为稳定语义版本标签发布
 `ghcr.io/bruceblink/keystone-phoenix`。镜像使用不带 `v` 的 `X.Y.Z` 标签，例如
-`1.1.0`。工作流会校验 Git 标签，构建并签名镜像，生成 SBOM 和 provenance，执行镜像验收，并创建 GitHub Release。BuildKit 层使用 GitHub Actions 缓存。
+`1.1.1`。工作流会校验 Git 标签，构建并签名镜像，生成 SBOM 和 provenance，执行镜像验收，并创建 GitHub Release。BuildKit 层使用 GitHub Actions 缓存。
 
 ## Fly.io 自动部署
 

@@ -1,5 +1,19 @@
 # Keystone Phoenix 当前主线
 
+## Keystone Phoenix 1.1.1
+
+对比范围：`v1.1.0..v1.1.1`　发布日期：2026-12-08
+
+### 🐛 修复 / Bug Fixes
+
+- 修复 LiveView 集成测试仍断言旧版本号的问题，确保发布工作流可以完成集成测试。
+
+### 🧰 维护、文档与测试 / Maintenance, Docs & Tests
+
+- 重新发布包含 Phoenix 1.1.0 功能修复的正式镜像，并生成对应的 SBOM、provenance 和签名资产。
+
+[Full Changelog](https://github.com/bruceblink/keystone-phoenix/compare/v1.1.0...v1.1.1)
+
 ## Keystone Phoenix 1.1.0
 
 对比范围：`v1.0.0..v1.1.0`　发布日期：2026-12-06

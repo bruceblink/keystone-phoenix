@@ -28,10 +28,10 @@ curl --fail https://dash.likanug.top/api/v1/health/ready
 
 ## 构建和迁移
 
-GitHub Actions 为正式版本标签构建并发布 GHCR 镜像。发布流程核验标签、签名、镜像启动和数据库恢复。镜像标签省略 `v` 前缀。以下命令以 `v1.1.0` 为例。
+GitHub Actions 为正式版本标签构建并发布 GHCR 镜像。发布流程核验标签、签名、镜像启动和数据库恢复。镜像标签省略 `v` 前缀。以下命令以 `v1.1.1` 为例。
 
 ```bash
-image=ghcr.io/bruceblink/keystone-phoenix:1.1.0
+image=ghcr.io/bruceblink/keystone-phoenix:1.1.1
 docker pull "$image"
 ```
 
@@ -106,4 +106,4 @@ pg_restore --clean --if-exists --dbname=keystone_restore_check keystone-*.dump
 
 先停止新容器并保留数据库和上传目录，再启动上一版本镜像。不要回滚已经执行过的迁移，除非对应 migration 有经过验证的 down 操作；优先使用向前兼容的应用版本修复。认证会话表保留，必要时用户重新登录即可。
 
-回滚 `v1.1.0` 时可保留已扩展的审计用户名列。`v1.0.0` 可以读取该列。升级和回滚均保留原数据库和资源卷。
+回滚 `v1.1.1` 时可保留已扩展的审计用户名列。`v1.0.0` 可以读取该列。升级和回滚均保留原数据库和资源卷。
