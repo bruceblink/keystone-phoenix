@@ -47,7 +47,16 @@ cleanup() {
   rm -f "${dump_file}" "${public_key_der_file}" "${public_key_pem_file}" "${encrypted_password_file}"
 }
 
-trap cleanup EXIT
+finish() {
+  local status=$?
+  if (( status != 0 )); then
+    echo "::error::Release smoke test failed (exit ${status})" >&2
+    docker inspect --format '{{.State.Status}} {{json .State.Health}}' "${app}" >&2 || true
+  fi
+  cleanup
+  exit "${status}"
+}
+trap finish EXIT
 
 docker network create "${network}" >/dev/null
 docker volume create "${resources}" >/dev/null
@@ -81,6 +90,8 @@ common_env=(
   --env "MFA_RECOVERY_PEPPER=${mfa_recovery_pepper}"
   --env "MFA_CHALLENGE_LIFETIME_SECONDS=300"
   --env PHX_HOST=localhost
+  # The image healthcheck uses 127.0.0.1; permit both loopback names only in smoke.
+  --env PHX_ALLOWED_HOSTS=localhost,127.0.0.1
   # 烟测容器只监听内部 HTTP；生产默认由运行时配置强制 HTTPS。
   --env PHX_FORCE_SSL=false
   --env PHX_ALLOW_INSECURE_HTTP=true
