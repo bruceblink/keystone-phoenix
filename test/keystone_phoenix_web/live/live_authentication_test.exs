@@ -438,7 +438,9 @@ defmodule KeystonePhoenixWeb.LiveAuthenticationTest do
       Application.put_env(:keystone_phoenix, :jwt_access_ttl, previous_ttl)
     end)
 
-    {:ok, view, _html} = login_view(conn, admin)
+    # 导航及异步回调也会验证令牌；已过期的初始令牌可在登录回调后立即被拒绝。
+    {:ok, view, _html} = live(conn, "/")
+    render_submit(view, "login", login_params(admin))
     {:ok, before} = User.get_user(admin.user_id)
     html = render_submit(view, "save-profile", %{"nickname" => "不应保存"})
 

@@ -53,10 +53,11 @@ defmodule KeystonePhoenixWeb.PasswordPolicyLiveTest do
     }
 
     render_submit(view, "login", login_params)
-    secret = enroll_liveview_factor(view, admin)
+    recovery_code = enroll_liveview_factor(view, admin)
     render_click(view, "logout")
     render_submit(view, "login", login_params)
-    complete_liveview_step_up(view, secret)
+    assert has_element?(view, "nav[aria-label='主导航']")
+    complete_liveview_step_up(view, recovery_code)
 
     render_click(view, "show-panel", %{"panel" => "users"})
     render_click(view, "new-user")
@@ -101,7 +102,7 @@ defmodule KeystonePhoenixWeb.PasswordPolicyLiveTest do
     {:ok, enrollment} =
       Mfa.begin_enrollment(admin.user_id, admin.username, claims["client_id"], claims["sid"])
 
-    {:ok, _verification} =
+    {:ok, verification} =
       Mfa.verify_enrollment(
         admin.user_id,
         enrollment.challenge_id,
@@ -111,15 +112,17 @@ defmodule KeystonePhoenixWeb.PasswordPolicyLiveTest do
         nil
       )
 
-    enrollment.secret
+    hd(verification.recovery_codes)
   end
 
-  defp complete_liveview_step_up(view, secret) do
+  defp complete_liveview_step_up(view, recovery_code) do
     render_click(view, "begin-liveview-step-up")
+    assert has_element?(view, "#mfa-step-up-form")
 
-    render_submit(view, "verify-liveview-step-up", %{
-      "code" => Totp.code(secret, System.system_time(:second) + Totp.step_seconds())
-    })
+    render_submit(view, "verify-liveview-step-up", %{"code" => recovery_code})
+
+    assert {:ok, %{authentication_level: "AAL2"}} =
+             Auth.session_context(live_socket(view).assigns.access_token)
 
     refute live_socket(view).assigns.mfa_step_up_required
   end

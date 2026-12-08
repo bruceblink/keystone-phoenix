@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
   require Logger
 
   alias KeystonePhoenix.Auth
+  alias KeystonePhoenix.Auth.BrowserSession
   alias KeystonePhoenix.Auth.Mfa.RecentAuthentication
   alias KeystonePhoenix.Auth.Captcha
   alias KeystonePhoenix.Role
@@ -82,6 +83,9 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
   defp close_delete_confirmation(socket, _event), do: socket
 
   def guard_info(_message, socket), do: authenticate(socket)
+
+  @doc "在导航及异步结果处理前校验当前认证状态。"
+  def guard_callback(socket), do: authenticate(socket)
 
   @doc "核验当前 LiveView 会话是否完成有效的 TOTP 或恢复码 step-up。"
   def step_up_status(socket, enforce?) when is_boolean(enforce?) do
@@ -181,14 +185,23 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
     end
   end
 
-  # 权限版本变化会让旧 access token 失效。浏览器 refresh token 仍然有效时恢复同一会话。
+  # 仅在已验证的 MFA enrollment 使权限版本变化时恢复同一会话；其他变化保持失效。
   defp authenticated_user(socket) do
     case Auth.authenticate_access_token(socket.assigns.access_token) do
       {:ok, user} ->
         {:ok, %{user: user, access_token: socket.assigns.access_token}}
 
       {:error, :invalid_token} ->
-        {:error, :invalid_token}
+        case BrowserSession.restore_after_permission_change(
+               socket.assigns.access_token,
+               socket.assigns.refresh_token
+             ) do
+          {:ok, %{user: user, token: token}} ->
+            {:ok, %{user: user, access_token: token}}
+
+          _ ->
+            {:error, :invalid_token}
+        end
     end
   end
 

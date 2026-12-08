@@ -542,7 +542,7 @@ defmodule KeystonePhoenixWeb.AdminEditingTest do
 
     now = System.system_time(:second)
 
-    {:ok, _verification} =
+    {:ok, verification} =
       Mfa.verify_enrollment(
         user.user_id,
         enrollment.challenge_id,
@@ -554,11 +554,17 @@ defmodule KeystonePhoenixWeb.AdminEditingTest do
 
     render_click(view, "logout")
     render_submit(view, "login", %{"username" => user.username, "password" => "Strong!123"})
+    assert has_element?(view, "nav[aria-label='主导航']")
     render_click(view, "begin-liveview-step-up")
+    assert has_element?(view, "#mfa-step-up-form")
 
+    # 恢复码不依赖相邻 TOTP 时间步；TOTP 验证由注册和独立 MFA 测试覆盖。
     render_submit(view, "verify-liveview-step-up", %{
-      "code" => Totp.code(enrollment.secret, now + Totp.step_seconds())
+      "code" => hd(verification.recovery_codes)
     })
+
+    assert {:ok, %{authentication_level: "AAL2"}} =
+             Auth.session_context(live_socket(view).assigns.access_token)
 
     refute live_socket(view).assigns.mfa_step_up_required
     {:ok, view}

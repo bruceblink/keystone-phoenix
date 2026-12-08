@@ -13,7 +13,6 @@ defmodule KeystonePhoenixWeb.AdminUserDeleteConfirmationTest do
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Role.SysRole
   alias KeystonePhoenix.User.SysUser
-  alias KeystonePhoenixWeb.LiveViewSessionController
 
   setup do
     ensure_captcha_config()
