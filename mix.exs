@@ -4,7 +4,7 @@ defmodule KeystonePhoenix.MixProject do
   def project do
     [
       app: :keystone_phoenix,
-      version: "1.1.2",
+      version: "1.1.3",
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
@@ -40,12 +40,14 @@ defmodule KeystonePhoenix.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
-      {:phoenix, "~> 1.8.16"},
-      {:phoenix_live_view, "~> 1.1"},
+      {:phoenix, "~> 1.8.17"},
+      {:phoenix_live_view, "~> 1.2.14"},
       # 固定已迁移到 elixirc_options 的上游提交，消除 Elixir 1.20 的 xref 配置 warning。
       {:phoenix_ecto,
        github: "phoenixframework/phoenix_ecto", ref: "a0c342b5a57581037974cc992a23f4f89a77b29f"},
       {:ecto_sql, "~> 3.14"},
+      {:db_connection, "~> 2.10.3"},
+      {:plug, "~> 1.20.4"},
       {:postgrex,
        github: "elixir-ecto/postgrex",
        ref: "87afeb9d5e9089527a728f8403dcbaf0fe0f8f31",

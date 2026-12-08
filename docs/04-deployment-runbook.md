@@ -28,10 +28,10 @@ curl --fail https://dash.likanug.top/api/v1/health/ready
 
 ## 构建和迁移
 
-GitHub Actions 为正式版本标签构建并发布 GHCR 镜像。发布流程核验标签、签名、镜像启动和数据库恢复。镜像标签省略 `v` 前缀。以下命令以 `v1.1.2` 为例。
+GitHub Actions 为正式版本标签构建并发布 GHCR 镜像。发布流程核验标签、签名、镜像启动和数据库恢复。镜像标签省略 `v` 前缀。以下命令以 `v1.1.3` 为例；使用前确认该版本已完成 GitHub Release 验收。
 
 ```bash
-image=ghcr.io/bruceblink/keystone-phoenix:1.1.2
+image=ghcr.io/bruceblink/keystone-phoenix:1.1.3
 docker pull "$image"
 ```
 
