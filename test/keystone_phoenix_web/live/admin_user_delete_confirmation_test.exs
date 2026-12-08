@@ -6,10 +6,14 @@ defmodule KeystonePhoenixWeb.AdminUserDeleteConfirmationTest do
   import Phoenix.LiveViewTest
   import KeystonePhoenixWeb.LiveAuthenticationTestSupport
 
+  alias KeystonePhoenix.Auth
+  alias KeystonePhoenix.Auth.{AuthSession, Mfa, Token}
+  alias KeystonePhoenix.Auth.Mfa.Totp
   alias KeystonePhoenix.Authz.{PolicyCache, SysPermission, SysRolePermission}
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Role.SysRole
   alias KeystonePhoenix.User.SysUser
+  alias KeystonePhoenixWeb.LiveViewSessionController
 
   setup do
     ensure_captcha_config()
@@ -117,6 +121,113 @@ defmodule KeystonePhoenixWeb.AdminUserDeleteConfirmationTest do
 
     assert live_socket(view).assigns.active_modal == nil
     refute Repo.get!(SysUser, target.user_id).deleted
+  end
+
+  @tag :integration
+  test "MFA 过期后批量删除必须重新验证并确认", %{conn: conn, admin: admin} do
+    {:ok, first} = create_user(%{})
+    {:ok, second} = create_user(%{})
+    {:ok, retained} = create_user(%{})
+    [login_code, step_up_code | _] = enroll_required_mfa(admin)
+    view = login_with_recovery(conn, admin, login_code)
+    expire_recent_mfa(view)
+
+    select_users(view, [first, second])
+    assert has_element?(view, "#user-delete-form")
+
+    view |> form("#user-delete-form") |> render_submit()
+
+    assert has_element?(view, "#mfa-step-up-panel")
+    refute has_element?(view, "#user-delete-modal[data-open='true']")
+
+    assert MapSet.new(live_socket(view).assigns.selected_user_ids) ==
+             MapSet.new([to_string(first.user_id), to_string(second.user_id)])
+
+    refute Repo.get!(SysUser, first.user_id).deleted
+    refute Repo.get!(SysUser, second.user_id).deleted
+
+    render_click(view, "begin-liveview-step-up")
+    assert has_element?(view, "#mfa-step-up-form")
+    render_submit(view, "verify-liveview-step-up", %{"code" => step_up_code})
+    assert render(view) =~ "二次认证已完成"
+
+    # 验证成功不自动重放删除，必须重新打开确认框。
+    refute Repo.get!(SysUser, first.user_id).deleted
+    refute Repo.get!(SysUser, second.user_id).deleted
+    render_click(view, "open-user-delete")
+    view |> form("#user-delete-form") |> render_submit()
+
+    assert Repo.get!(SysUser, first.user_id).deleted
+    assert Repo.get!(SysUser, second.user_id).deleted
+    refute Repo.get!(SysUser, retained.user_id).deleted
+  end
+
+  @tag :integration
+  test "恢复的 AAL1 浏览器会话不能直接确认单用户删除", %{conn: conn, admin: admin} do
+    {:ok, target} = create_user(%{})
+    [login_code | _] = enroll_required_mfa(admin)
+    view = login_with_recovery(conn, admin, login_code)
+
+    assert_push_event(view, "persist-liveview-session", %{"refreshToken" => credential})
+
+    response =
+      post(build_conn(), "/auth/liveview-session", %{"refreshToken" => credential})
+
+    assert json_response(response, 200)["data"]["stored"]
+    [set_cookie] = get_resp_header(response, "set-cookie")
+    cookie = set_cookie |> String.split(";", parts: 2) |> hd()
+
+    {:ok, restored, _html} = live(put_req_header(build_conn(), "cookie", cookie), "/users")
+
+    assert {:ok, %{authentication_level: "AAL1"}} =
+             Auth.session_context(live_socket(restored).assigns.access_token)
+
+    render_click(restored, "delete-user", %{"user-id" => to_string(target.user_id)})
+    assert has_element?(restored, "#user-delete-form")
+    restored |> form("#user-delete-form") |> render_submit()
+
+    assert has_element?(restored, "#mfa-step-up-panel")
+    refute Repo.get!(SysUser, target.user_id).deleted
+  end
+
+  defp enroll_required_mfa(user) do
+    {:ok, initial} = Auth.login_plaintext(user.username, "Strong!123", true)
+    {:ok, claims} = Token.verify(initial.token, Token.access_type())
+
+    {:ok, enrollment} =
+      Mfa.begin_enrollment(user.user_id, user.username, claims["client_id"], claims["sid"])
+
+    {:ok, verification} =
+      Mfa.verify_enrollment(
+        user.user_id,
+        enrollment.challenge_id,
+        claims["client_id"],
+        claims["sid"],
+        Totp.code(enrollment.secret, System.system_time(:second))
+      )
+
+    Auth.logout(initial.refresh_token)
+    assert {:ok, :ok} = Mfa.set_required(user.user_id, true)
+    verification.recovery_codes
+  end
+
+  defp login_with_recovery(conn, user, code) do
+    {:ok, view, _html} = live(conn, "/")
+    render_submit(view, "login", login_params(user))
+    assert has_element?(view, "#mfa-login-form")
+    render_submit(view, "verify-login-mfa", %{"code" => code})
+    assert authenticated?(live_socket(view).assigns)
+    view
+  end
+
+  defp expire_recent_mfa(view) do
+    {:ok, claims} = Token.verify(live_socket(view).assigns.access_token, Token.access_type())
+
+    Repo.update!(
+      Ecto.Changeset.change(Repo.get!(AuthSession, claims["sid"]),
+        mfa_verified_at: DateTime.add(DateTime.utc_now(), -601, :second)
+      )
+    )
   end
 
   # 通过列表选择入口保留批量操作的真实 LiveView 事件顺序。

@@ -22,7 +22,7 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
     import-users
     save-user
     toggle-user-status
-    delete-user
+    delete-users
     reset-user-password
     save-role
     save-role-permissions
@@ -54,26 +54,32 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
         :required ->
           {:halt,
            socket
-           |> close_role_delete_confirmation(event)
+           |> close_delete_confirmation(event)
            |> require_step_up(step_up_message(event))}
 
         :unavailable ->
           {:halt,
            socket
-           |> close_role_delete_confirmation(event)
+           |> close_delete_confirmation(event)
            |> require_step_up("认证服务暂不可用，请稍后重试")}
       end
     end
   end
 
   # 删除确认后的二次认证面板必须可见；认证完成后由用户重新确认删除。
-  defp close_role_delete_confirmation(
+  defp close_delete_confirmation(
          %{assigns: %{active_modal: "role-delete"}} = socket,
          "delete-role"
        ),
        do: assign(socket, active_modal: nil)
 
-  defp close_role_delete_confirmation(socket, _event), do: socket
+  defp close_delete_confirmation(
+         %{assigns: %{active_modal: "user-delete"}} = socket,
+         "delete-users"
+       ),
+       do: assign(socket, active_modal: nil)
+
+  defp close_delete_confirmation(socket, _event), do: socket
 
   def guard_info(_message, socket), do: authenticate(socket)
 
