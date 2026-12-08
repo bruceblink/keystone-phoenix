@@ -7,13 +7,22 @@ defmodule KeystonePhoenix.Auth.BrowserSession do
   alias KeystonePhoenix.{Repo, User}
 
   @doc "核验 Cookie 中的当前刷新令牌，延长空闲期限并签发短期访问令牌。"
-  def restore(refresh_token) do
+  def restore(refresh_token), do: restore(refresh_token, nil)
+
+  @doc "仅恢复仍有效的旧 access token 因权限版本增加而失效的同一浏览器会话。"
+  def restore_after_permission_change(access_token, refresh_token) do
+    with {:ok, claims} <- Token.verify(access_token, Token.access_type()) do
+      restore(refresh_token, claims)
+    end
+  end
+
+  defp restore(refresh_token, previous_access) do
     with {:ok, %{"sub" => user_id, "sid" => session_id, "jti" => token_id}} <-
            Token.verify(refresh_token, Token.refresh_type()) do
       token_hash = RefreshToken.hash(refresh_token)
 
       Session.with_user_lock(user_id, fn ->
-        restore_active(user_id, session_id, token_id, token_hash)
+        restore_active(user_id, session_id, token_id, token_hash, previous_access)
       end)
     else
       _ -> {:error, :invalid_refresh_token}
@@ -22,12 +31,13 @@ defmodule KeystonePhoenix.Auth.BrowserSession do
 
   # 页面重载和连接恢复会共用一个 Cookie。使用当前令牌恢复会话时保留令牌版本，
   # 让多个页面都能连接。REST 刷新接口仍由 Session.rotate/5 处理令牌轮换和重用。
-  defp restore_active(user_id, session_id, token_id, token_hash) do
+  defp restore_active(user_id, session_id, token_id, token_hash, previous_access) do
     now = DateTime.utc_now()
 
     with {%AuthSession{} = session, %RefreshToken{} = refresh} <-
            find_active_credentials(user_id, session_id, token_id, token_hash, now),
          {:ok, %{status: 1} = user} <- User.get_user(user_id),
+         true <- recoverable_access?(previous_access, session, user),
          {:ok, access} <- Token.issue_browser_access(user, session) do
       idle_expires_at = AuthSession.idle_deadline(now, session.refresh_expires_at)
 
@@ -42,6 +52,16 @@ defmodule KeystonePhoenix.Auth.BrowserSession do
       {:error, {:token_configuration, _reason}} -> {:error, :unavailable}
       _ -> {:error, :invalid_refresh_token}
     end
+  end
+
+  # 普通 Cookie 恢复不需要旧 access token。连接内恢复不能复活已替换的令牌。
+  defp recoverable_access?(nil, _session, _user), do: true
+
+  defp recoverable_access?(claims, session, user) do
+    claims["sub"] == user.user_id and claims["sid"] == session.id and
+      claims["client_id"] == session.client_id and
+      Token.session_access_token_id(claims) == session.access_token_id and
+      claims["permission_version"] < user.permission_version
   end
 
   # 恢复和刷新轮换均先取得同一用户锁，再读取并锁定会话和令牌记录。

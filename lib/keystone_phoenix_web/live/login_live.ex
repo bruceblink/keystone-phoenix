@@ -63,7 +63,10 @@ defmodule KeystonePhoenixWeb.LoginLive do
     requested_panel = Navigation.panel_for_path(uri)
 
     if AdminSupport.authenticated_socket?(socket) do
-      LoginPanelNavigation.handle_params(params, uri, socket)
+      case Authentication.guard_callback(assign(socket, current_uri: uri)) do
+        {:cont, socket} -> LoginPanelNavigation.handle_params(params, uri, socket)
+        {:halt, socket} -> {:noreply, socket}
+      end
     else
       {:noreply, assign(socket, current_uri: uri, requested_panel: requested_panel)}
     end
@@ -286,10 +289,17 @@ defmodule KeystonePhoenixWeb.LoginLive do
     do: KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers.paginate(socket, panel, page)
 
   @impl true
-  def handle_async({:monitor_snapshot, request}, result, socket),
+  def handle_async(name, result, socket) do
+    case Authentication.guard_callback(socket) do
+      {:cont, socket} -> handle_authenticated_async(name, result, socket)
+      {:halt, socket} -> {:noreply, socket}
+    end
+  end
+
+  defp handle_authenticated_async({:monitor_snapshot, request}, result, socket),
     do: MonitorSupport.handle_snapshot(request, result, socket)
 
-  def handle_async(name, result, socket),
+  defp handle_authenticated_async(name, result, socket),
     do: LoginNotifications.handle_async(name, result, socket)
 
   @impl true

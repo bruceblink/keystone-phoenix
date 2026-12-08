@@ -64,7 +64,7 @@ defmodule KeystonePhoenixWeb.AdminRoleDeleteConfirmationTest do
 
   test "an AAL1 confirmation requires step-up and does not delete the selected role", ctx do
     role = create_role(ctx.admin, "需要二次认证的角色")
-    {:ok, view, _secret, _enrollment_time} = login_with_enrolled_mfa(ctx.conn, ctx.admin)
+    {:ok, view, _recovery_code} = login_with_enrolled_mfa(ctx.conn, ctx.admin)
 
     assert {:ok, %{authentication_level: "AAL1"}} =
              Auth.session_context(live_socket(view).assigns.access_token)
@@ -188,7 +188,7 @@ defmodule KeystonePhoenixWeb.AdminRoleDeleteConfirmationTest do
 
     now = System.system_time(:second)
 
-    {:ok, _verification} =
+    {:ok, verification} =
       Mfa.verify_enrollment(
         user.user_id,
         enrollment.challenge_id,
@@ -200,18 +200,21 @@ defmodule KeystonePhoenixWeb.AdminRoleDeleteConfirmationTest do
 
     render_click(view, "logout")
     render_submit(view, "login", %{"username" => user.username, "password" => "Strong!123"})
-    {:ok, view, enrollment.secret, now}
+    assert has_element?(view, "nav[aria-label='主导航']")
+    {:ok, view, hd(verification.recovery_codes)}
   end
 
   # 在 AAL1 会话登记 TOTP，再通过 LiveView 完成 step-up 取得 AAL2 令牌。
   defp login_with_step_up(conn, user) do
-    {:ok, view, secret, enrollment_time} = login_with_enrolled_mfa(conn, user)
+    {:ok, view, recovery_code} = login_with_enrolled_mfa(conn, user)
 
     render_click(view, "begin-liveview-step-up")
+    assert has_element?(view, "#mfa-step-up-form")
 
-    render_submit(view, "verify-liveview-step-up", %{
-      "code" => Totp.code(secret, enrollment_time + Totp.step_seconds())
-    })
+    render_submit(view, "verify-liveview-step-up", %{"code" => recovery_code})
+
+    assert {:ok, %{authentication_level: "AAL2"}} =
+             Auth.session_context(live_socket(view).assigns.access_token)
 
     refute live_socket(view).assigns.mfa_step_up_required
     {:ok, view}
