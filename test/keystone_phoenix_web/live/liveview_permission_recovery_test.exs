@@ -42,6 +42,7 @@ defmodule KeystonePhoenixWeb.LiveViewPermissionRecoveryTest do
     assigns = live_socket(view).assigns
     assert authenticated?(assigns)
     refute assigns.access_token == old_token
+
     assert {:ok, %{session_id: session_id, authentication_level: "AAL1"}} =
              Auth.session_context(assigns.access_token)
 
