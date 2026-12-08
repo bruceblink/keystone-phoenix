@@ -60,7 +60,10 @@ defmodule KeystonePhoenixWeb.LiveViewPermissionRecoveryTest do
     assert Repo.get!(SysUser, user.user_id).nickname == "恢复后保存"
   end
 
-  test "unknown permission version changes invalidate an active session", %{conn: conn, user: user} do
+  test "unknown permission version changes invalidate an active session", %{
+    conn: conn,
+    user: user
+  } do
     {:ok, view, _html} = login_view(conn, user)
     current = Repo.get!(SysUser, user.user_id)
 
