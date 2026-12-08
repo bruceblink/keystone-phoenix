@@ -1,5 +1,20 @@
 # Keystone Phoenix 当前主线
 
+## Keystone Phoenix 1.1.2
+
+对比范围：`v1.1.1..v1.1.2`　发布日期：2026-12-08
+
+### 🐛 修复 / Bug Fixes
+
+- 修复启用 MFA 后 LiveView 使用旧 access token 时无法继续操作的问题。权限版本变化后，LiveView 使用仍有效的浏览器 refresh token 恢复当前会话。
+- 修复角色删除确认测试在完整测试顺序下的会话失效问题。
+
+### 🧰 维护、文档与测试 / Maintenance, Docs & Tests
+
+- 重新运行默认测试和 LiveView 集成测试，确保发布工作流使用新的稳定版本号。
+
+[Full Changelog](https://github.com/bruceblink/keystone-phoenix/compare/v1.1.1...v1.1.2)
+
 ## Keystone Phoenix 1.1.1
 
 对比范围：`v1.1.0..v1.1.1`　发布日期：2026-12-08

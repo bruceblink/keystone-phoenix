@@ -157,13 +157,13 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
   defp authenticate(%{assigns: %{current_user: nil}} = socket), do: {:halt, socket}
 
   defp authenticate(socket) do
-    with {:ok, user} <- Auth.authenticate_access_token(socket.assigns.access_token),
+    with {:ok, %{user: user, access_token: access_token}} <- authenticated_user(socket),
          current <- Auth.current_login_authorization(user),
          true <-
            context(current["userInfo"], current["permissions"]) == socket.assigns.auth_context do
       # 同步用户表中的最新基础字段，保留关联显示名称以避免认证依赖展示表查询。
       current_user = Map.merge(socket.assigns.current_user, current["userInfo"])
-      {:cont, assign(socket, current_user: current_user)}
+      {:cont, assign(socket, current_user: current_user, access_token: access_token)}
     else
       false ->
         Auth.logout(socket.assigns.refresh_token)
@@ -172,6 +172,17 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
       {:error, :invalid_token} ->
         # 当前连接的访问令牌过期或被替换时，保留其他标签页共用的浏览器会话。
         expire_connection(socket)
+    end
+  end
+
+  # 权限版本变化会让旧 access token 失效。浏览器 refresh token 仍然有效时恢复同一会话。
+  defp authenticated_user(socket) do
+    case Auth.authenticate_access_token(socket.assigns.access_token) do
+      {:ok, user} ->
+        {:ok, %{user: user, access_token: socket.assigns.access_token}}
+
+      {:error, :invalid_token} ->
+        {:error, :invalid_token}
     end
   end
 
