@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: release-image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -26,20 +26,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate release tag
-        run: |
-          if [[ ! "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Release images require a stable semantic version tag such as v0.3.0" >&2
-            exit 1
-          fi
-
-      - name: Check out source
+      # Tag, version, changelog, source limits and tests are validated by the reusable test workflow.
+      - name: Check out tested source
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0
-
-      - name: Enforce source file size limit
-        run: ./scripts/check_source_lines.sh
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0 # v3.11.0
@@ -60,37 +49,45 @@ jobs:
           tags: |
             type=semver,pattern={{version}},value=${{ github.ref_name }}
 
-      - name: Build and push release image
+      - name: Build and push candidate image by digest
         id: build
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
         with:
           context: .
           file: ./Dockerfile
-          push: true
-          tags: ${{ steps.metadata.outputs.tags }}
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.metadata.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           sbom: true
           provenance: mode=max
 
+      - name: Run candidate smoke test by digest
+        env:
+          IMAGE_REF: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker pull "${IMAGE_REF}"
+          ./scripts/release_smoke.sh "${IMAGE_REF}"
+
       - name: Install Cosign
         uses: sigstore/cosign-installer@d7d6bc7722e3daa8354c50bcb52f4837da5e9b6a # v3.8.1
 
-      - name: Sign release image
+      - name: Sign validated image
         env:
           IMAGE_REF: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE_REF}"
 
-      - name: Pull release image for smoke test
+      - name: Publish tested digest as stable version
         env:
-          IMAGE_REF: ghcr.io/${{ github.repository }}:${{ steps.metadata.outputs.version }}
-        run: docker pull "${IMAGE_REF}"
-
-      - name: Run release smoke test
-        env:
-          IMAGE_REF: ghcr.io/${{ github.repository }}:${{ steps.metadata.outputs.version }}
-        run: ./scripts/release_smoke.sh "${IMAGE_REF}"
+          IMAGE_REF: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          RELEASE_REF: ghcr.io/${{ github.repository }}:${{ steps.metadata.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --prefer-index=false --tag "${RELEASE_REF}" "${IMAGE_REF}"
+          actual="$(docker buildx imagetools inspect "${RELEASE_REF}" --format '{{json .Manifest}}' | jq -er '.digest')"
+          [[ "$actual" == "$IMAGE_DIGEST" ]]
 
       - name: Generate release notes
         shell: bash
