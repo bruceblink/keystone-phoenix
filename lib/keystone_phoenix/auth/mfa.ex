@@ -12,6 +12,7 @@ defmodule KeystonePhoenix.Auth.Mfa do
 
   alias KeystonePhoenix.Auth.Mfa.{
     Challenge,
+    EnrollmentRecovery,
     Factor,
     RecoveryCode,
     RecoveryRecord,
@@ -272,9 +273,9 @@ defmodule KeystonePhoenix.Auth.Mfa do
         )
         |> Repo.update!()
 
-        consume_challenge!(challenge, now)
         replace_recovery_codes!(user_id, batch)
-        bump_permission_version!(user_id)
+        version = bump_permission_version!(user_id)
+        EnrollmentRecovery.record!(challenge, version, now)
         {:ok, %{assurance: "AAL2", amr: "otp", recovery_codes: batch.codes}}
 
       :error ->
@@ -443,9 +444,13 @@ defmodule KeystonePhoenix.Auth.Mfa do
   end
 
   defp bump_permission_version!(user_id) do
-    Repo.update_all(from(user in SysUser, where: user.user_id == ^user_id),
-      inc: [permission_version: 1]
-    )
+    {1, [version]} =
+      Repo.update_all(
+        from(user in SysUser, where: user.user_id == ^user_id, select: user.permission_version),
+        inc: [permission_version: 1]
+      )
+
+    version
   end
 
   defp create_challenge(user_id, purpose, client_id, session_id, context_hash) do

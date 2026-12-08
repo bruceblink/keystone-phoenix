@@ -185,7 +185,7 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
     end
   end
 
-  # 权限版本变化会让旧 access token 失效。浏览器 refresh token 仍然有效时恢复同一会话。
+  # 仅在已验证的 MFA enrollment 使权限版本变化时恢复同一会话；其他变化保持失效。
   defp authenticated_user(socket) do
     case Auth.authenticate_access_token(socket.assigns.access_token) do
       {:ok, user} ->

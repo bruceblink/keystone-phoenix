@@ -49,6 +49,28 @@ defmodule KeystonePhoenixWeb.LiveViewPermissionRecoveryTest do
     assert session_id == claims["sid"]
     assert {:ok, updated} = User.get_user(user.user_id)
     assert updated.nickname == "恢复后保存"
+
+    # 登记证明只允许精确的一次版本递增，不授权后续未知权限版本变化。
+    Repo.update!(
+      Ecto.Changeset.change(updated, permission_version: updated.permission_version + 1)
+    )
+
+    html = render_submit(view, "save-profile", %{"nickname" => "不应保存"})
+    assert_expired(view, html)
+    assert Repo.get!(SysUser, user.user_id).nickname == "恢复后保存"
+  end
+
+  test "unknown permission version changes invalidate an active session", %{conn: conn, user: user} do
+    {:ok, view, _html} = login_view(conn, user)
+    current = Repo.get!(SysUser, user.user_id)
+
+    Repo.update!(
+      Ecto.Changeset.change(current, permission_version: current.permission_version + 1)
+    )
+
+    html = render_submit(view, "save-profile", %{"nickname" => "不应保存"})
+    assert_expired(view, html)
+    assert Repo.get!(SysUser, user.user_id).nickname == user.nickname
   end
 
   test "permission version changes cannot restore a revoked session", %{conn: conn, user: user} do
