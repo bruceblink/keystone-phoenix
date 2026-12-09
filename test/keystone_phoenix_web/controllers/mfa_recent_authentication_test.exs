@@ -208,7 +208,10 @@ defmodule KeystonePhoenixWeb.MfaRecentAuthenticationTest do
     verification = %{assurance: "AAL2", amr: "recovery", verified_at: DateTime.utc_now()}
 
     account = Repo.get!(SysUser, user.user_id)
-    Repo.update!(Ecto.Changeset.change(account, permission_version: account.permission_version + 1))
+
+    Repo.update!(
+      Ecto.Changeset.change(account, permission_version: account.permission_version + 1)
+    )
 
     for expected_access <- [
           {claims["permission_version"], claims["exp"]},
