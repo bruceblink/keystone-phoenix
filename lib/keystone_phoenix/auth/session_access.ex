@@ -5,6 +5,7 @@ defmodule KeystonePhoenix.Auth.SessionAccess do
 
   alias KeystonePhoenix.Auth.AuthSession
   alias KeystonePhoenix.Repo
+  alias KeystonePhoenix.User.SysUser
 
   @recent_mfa_window_seconds 600
   @allowed_mfa_methods ["otp", "recovery"]
@@ -62,6 +63,27 @@ defmodule KeystonePhoenix.Auth.SessionAccess do
         replacement_access_token_id,
         verification,
         client_id
+      ) do
+    replace_access_token(
+      user_id,
+      session_id,
+      current_access_token_id,
+      replacement_access_token_id,
+      verification,
+      client_id,
+      nil
+    )
+  end
+
+  @doc "step-up 替换同时校验旧令牌的权限版本与到期时间。"
+  def replace_access_token(
+        user_id,
+        session_id,
+        current_access_token_id,
+        replacement_access_token_id,
+        verification,
+        client_id,
+        expected_access
       )
       when is_binary(user_id) and is_binary(session_id) and is_binary(current_access_token_id) and
              is_binary(replacement_access_token_id) do
@@ -72,7 +94,8 @@ defmodule KeystonePhoenix.Auth.SessionAccess do
         current_access_token_id,
         replacement_access_token_id,
         mfa_fields,
-        client_id
+        client_id,
+        expected_access
       )
     end
   rescue
@@ -85,7 +108,8 @@ defmodule KeystonePhoenix.Auth.SessionAccess do
         _current_access_token_id,
         _replacement_access_token_id,
         _verification,
-        _client_id
+        _client_id,
+        _expected_access
       ),
       do: {:error, :invalid_token}
 
@@ -156,11 +180,13 @@ defmodule KeystonePhoenix.Auth.SessionAccess do
          current_access_token_id,
          replacement_access_token_id,
          mfa_fields,
-         client_id
+         client_id,
+         expected_access
        ) do
     result =
       Repo.transaction(fn ->
         lock_user(user_id)
+        lock_current_account!(user_id, expected_access)
         now = DateTime.utc_now()
 
         query =
@@ -181,10 +207,16 @@ defmodule KeystonePhoenix.Auth.SessionAccess do
 
         case session do
           %AuthSession{} = current ->
+            # 行锁等待可能跨越到期边界；以锁取得后的时间为准。
+            now = DateTime.utc_now()
+
+            unless current_access_valid?(current, expected_access, now),
+              do: Repo.rollback(:invalid_token)
+
             attrs =
               Map.merge(mfa_fields, %{
                 access_token_id: replacement_access_token_id,
-                last_seen_at: DateTime.utc_now()
+                last_seen_at: now
               })
 
             case current |> Ecto.Changeset.change(attrs) |> Repo.update() do
@@ -203,6 +235,37 @@ defmodule KeystonePhoenix.Auth.SessionAccess do
       _ -> {:error, :unavailable}
     end
   end
+
+  # 保留内部非 step-up 调用的兼容接口；实际认证路径必须提供已验签的版本和到期时间。
+  defp lock_current_account!(_user_id, nil), do: :ok
+
+  defp lock_current_account!(user_id, {version, expiry})
+       when is_integer(version) and is_integer(expiry) do
+    current =
+      Repo.one(
+        from user in SysUser,
+          where:
+            user.user_id == ^user_id and user.status == 1 and user.deleted == false and
+              user.permission_version == ^version,
+          select: user.user_id,
+          lock: "FOR UPDATE"
+      )
+
+    if is_nil(current), do: Repo.rollback(:invalid_token), else: :ok
+  end
+
+  defp lock_current_account!(_user_id, _expected_access), do: Repo.rollback(:invalid_token)
+
+  defp current_access_valid?(session, expected_access, now) do
+    DateTime.compare(session.refresh_expires_at, now) == :gt and
+      DateTime.compare(session.idle_expires_at, now) == :gt and
+      access_not_expired?(expected_access, now)
+  end
+
+  defp access_not_expired?(nil, _now), do: true
+
+  defp access_not_expired?({_version, expiry}, now),
+    do: DateTime.to_unix(now) < expiry
 
   defp verification_fields(nil), do: {:ok, %{}}
 
