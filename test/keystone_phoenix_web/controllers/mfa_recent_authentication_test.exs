@@ -4,6 +4,7 @@ defmodule KeystonePhoenixWeb.MfaRecentAuthenticationTest do
   alias KeystonePhoenix.Auth
   alias KeystonePhoenix.Auth.AuthSession
   alias KeystonePhoenix.Auth.Mfa
+  alias KeystonePhoenix.Auth.Mfa.Challenge
   alias KeystonePhoenix.Auth.Mfa.Factor
   alias KeystonePhoenix.Auth.Mfa.RecentAuthentication
   alias KeystonePhoenix.Auth.Mfa.Totp
@@ -167,6 +168,68 @@ defmodule KeystonePhoenixWeb.MfaRecentAuthenticationTest do
     Repo.update!(Ecto.Changeset.change(factor, enabled: false))
     assert RecentAuthentication.check(passkey_claims, true, false) == :required
     refute replacement_claims["sid"] == claims["sid"]
+  end
+
+  test "step-up rejects disabled and stale accounts before consuming a challenge" do
+    for change <- [:permission_version, :status] do
+      user = create_user([])
+      {:ok, initial} = Auth.login_plaintext(user.username, @password, true)
+      {:ok, initial_claims} = Token.verify(initial.token, Token.access_type())
+      {_secret, [code | _]} = enroll_factor(user, initial_claims)
+      Auth.logout(initial.refresh_token)
+
+      {:ok, current} = Auth.login_plaintext(user.username, @password, true)
+      {:ok, claims} = Token.verify(current.token, Token.access_type())
+      {:ok, challenge} = Mfa.begin_step_up(user.user_id, current.client_id, current.session_id)
+      before = Repo.get!(AuthSession, claims["sid"])
+      account = Repo.get!(SysUser, user.user_id)
+
+      attrs =
+        case change do
+          :permission_version -> [permission_version: account.permission_version + 1]
+          :status -> [status: 0]
+        end
+
+      Repo.update!(Ecto.Changeset.change(account, attrs))
+
+      assert {:error, :invalid_token} =
+               Auth.complete_mfa_step_up(current.token, challenge.id, code, nil)
+
+      assert is_nil(Repo.get!(Challenge, challenge.id).consumed_at)
+      assert Repo.get!(AuthSession, claims["sid"]) == before
+    end
+  end
+
+  test "locked step-up replacement rejects stale authorization without changing session" do
+    user = create_user([])
+    {:ok, current} = Auth.login_plaintext(user.username, @password, true)
+    {:ok, claims} = Token.verify(current.token, Token.access_type())
+    before = Repo.get!(AuthSession, claims["sid"])
+    verification = %{assurance: "AAL2", amr: "recovery", verified_at: DateTime.utc_now()}
+
+    account = Repo.get!(SysUser, user.user_id)
+
+    Repo.update!(
+      Ecto.Changeset.change(account, permission_version: account.permission_version + 1)
+    )
+
+    for expected_access <- [
+          {claims["permission_version"], claims["exp"]},
+          {account.permission_version + 1, System.system_time(:second) - 1}
+        ] do
+      assert {:error, :invalid_token} =
+               SessionAccess.replace_access_token(
+                 user.user_id,
+                 claims["sid"],
+                 claims["jti"],
+                 Identity.v7(),
+                 verification,
+                 claims["client_id"],
+                 expected_access
+               )
+
+      assert Repo.get!(AuthSession, claims["sid"]) == before
+    end
   end
 
   @tag :integration

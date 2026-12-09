@@ -202,6 +202,7 @@ defmodule KeystonePhoenix.Auth do
          client_id when is_binary(client_id) <- claims["client_id"],
          access_token_id when is_binary(access_token_id) <- Token.session_access_token_id(claims),
          {:ok, user} <- User.get_user(user_id),
+         true <- user.status == 1 and user.permission_version == claims["permission_version"],
          true <- Session.active_access?(user_id, access_token_id),
          {:ok, verification} <-
            Mfa.verify_step_up(user_id, challenge_id, client_id, session_id, code, ip_address),
@@ -222,7 +223,8 @@ defmodule KeystonePhoenix.Auth do
              access_token_id,
              access.jti,
              verification,
-             client_id
+             client_id,
+             {claims["permission_version"], claims["exp"]}
            ) do
       {:ok,
        %{
