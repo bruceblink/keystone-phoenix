@@ -68,9 +68,7 @@ defmodule KeystonePhoenixWeb.MultiRoleAuthenticationTest do
     {:ok, view, _html} = login_view(ctx.conn, ctx.user)
     render_async(view)
 
-    Repo.update!(
-      Ecto.Changeset.change(ctx.secondary, role_name: unique("更新显示名"), role_sort: 12)
-    )
+    Repo.update!(Ecto.Changeset.change(ctx.secondary, role_name: unique("更新显示名"), role_sort: 12))
 
     render_submit(view, "save-profile", %{"nickname" => "允许保存"})
 
