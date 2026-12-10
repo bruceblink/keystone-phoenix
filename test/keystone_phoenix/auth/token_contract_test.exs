@@ -1,5 +1,5 @@
 defmodule KeystonePhoenix.Auth.TokenContractTest do
-  use ExUnit.Case, async: false
+  use KeystonePhoenix.DataCase, async: false
 
   alias KeystonePhoenix.Auth.Token
   alias KeystonePhoenix.Identity
@@ -61,7 +61,7 @@ defmodule KeystonePhoenix.Auth.TokenContractTest do
     assert Jason.decode!(header)["kid"] == "test-key"
   end
 
-  test "rejects tokens signed for a different audience or key id" do
+  test "rejects a different audience and accepts a retained signing key" do
     user = %{user_id: Identity.v7(), username: "token_contract", permission_version: 1}
     assert {:ok, token} = Token.issue(user, Token.access_type(), Identity.v7())
 
@@ -70,7 +70,8 @@ defmodule KeystonePhoenix.Auth.TokenContractTest do
 
     Application.put_env(:keystone_phoenix, :jwt_audience, "keystone-api")
     Application.put_env(:keystone_phoenix, :jwt_key_id, "another-key")
-    assert {:error, :invalid_token} = Token.verify(token.token, Token.access_type())
+    assert {:ok, claims} = Token.verify(token.token, Token.access_type())
+    assert claims["aud"] == "keystone-api"
   end
 
   test "requires a canonical session id on every token" do

@@ -1,5 +1,15 @@
 # Keystone Phoenix 当前主线
 
+## Keystone Phoenix 1.1.5
+
+对比范围：`v1.1.4..v1.1.5`
+
+### 问题修复
+
+- 为 JWT token contract 测试启用 SQL Sandbox owner，避免完整测试套件中的数据库连接所有者提前退出。
+
+[Full Changelog](https://github.com/bruceblink/keystone-phoenix/compare/v1.1.4...v1.1.5)
+
 ## Keystone Phoenix 1.1.4
 
 对比范围：`v1.1.3..v1.1.4`

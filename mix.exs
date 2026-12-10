@@ -4,7 +4,7 @@ defmodule KeystonePhoenix.MixProject do
   def project do
     [
       app: :keystone_phoenix,
-      version: "1.1.4",
+      version: "1.1.5",
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
