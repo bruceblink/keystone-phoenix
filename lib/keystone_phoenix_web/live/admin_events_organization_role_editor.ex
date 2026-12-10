@@ -11,6 +11,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleReload
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleSelection
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
+  alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   # 新建角色只允许具有 role:create 的当前会话打开。
@@ -61,6 +62,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
 
     if Support.permission_socket?(socket, "role:manage") do
       authorization = Support.authorization_options(socket, "role:read")
+      socket = assign(socket, menu_rows: refresh_role_menu_rows(socket))
 
       with {:ok, menu_ids} <- Role.menu_ids_for_role(role_id, authorization),
            {:ok, permissions} <- Permissions.list_for_role(role_id, authorization) do
@@ -79,6 +81,19 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
       end
     else
       {:noreply, assign_role_form(socket, form)}
+    end
+  end
+
+  # 角色编辑打开时重新读取菜单，确保本次会话创建的菜单立即进入绑定选项。
+  # 菜单读取失败时保留登录时的数据，避免暂时的读取错误阻止基础资料编辑。
+  defp refresh_role_menu_rows(socket) do
+    if Support.admin_socket?(socket) or Support.permission_socket?(socket, "menu:read") do
+      case AdminReadSupport.menus(socket) do
+        {:ok, rows} -> rows
+        {:error, _reason} -> socket.assigns[:menu_rows] || []
+      end
+    else
+      socket.assigns[:menu_rows] || []
     end
   end
 
