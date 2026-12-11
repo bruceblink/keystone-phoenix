@@ -23,6 +23,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
   alias KeystonePhoenixWeb.Live.AdminPages.FilterNavigation
   alias KeystonePhoenixWeb.Live.AdminPages.Reload
   alias KeystonePhoenixWeb.Live.AdminReadSupport
+  alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
   alias KeystonePhoenixWeb.Live.OperationAudit
 
@@ -173,12 +174,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
 
   def handle_event("edit-post", %{"post-id" => post_id}, socket) do
     if Support.permission_socket?(socket, "post:update") do
-      case Enum.find(socket.assigns.post_rows, &(to_string(&1["postId"]) == post_id)) do
-        nil ->
-          {:noreply,
-           assign(socket, post_feedback: Feedback.error(:resource_not_found, "找不到指定岗位"))}
+      case ResourceDetails.read(socket, :post, post_id) do
+        {:error, reason} ->
+          {:noreply, ResourceDetails.reject(socket, :post, post_id, reason)}
 
-        post ->
+        {:ok, post} ->
           {:noreply,
            assign(socket,
              post_form: Map.merge(Support.empty_post_form(), post),

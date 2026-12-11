@@ -10,8 +10,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenuParams
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleReload
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleSelection
-  alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminReadSupport
+  alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   # 新建角色只允许具有 role:create 的当前会话打开。
@@ -32,12 +32,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
   # 无 role:manage 时只加载基础资料，不读取或提交菜单、权限和数据范围字段。
   def handle_event("edit-role", %{"role-id" => role_id}, socket) do
     if Support.permission_socket?(socket, "role:update") do
-      case Enum.find(socket.assigns.role_rows, &(to_string(&1["roleId"]) == role_id)) do
-        nil ->
-          {:noreply,
-           assign(socket, role_feedback: Feedback.error(:resource_not_found, "找不到指定角色"))}
+      case ResourceDetails.read(socket, :role, role_id) do
+        {:error, reason} ->
+          {:noreply, ResourceDetails.reject(socket, :role, role_id, reason)}
 
-        role ->
+        {:ok, role} ->
           load_role_form(socket, role_id, role)
       end
     else
@@ -74,6 +73,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
         {:noreply, assign_role_form(socket, form)}
       else
         {:error, reason} ->
+          socket = ResourceDetails.reject(socket, :role, role_id, reason)
+
           {:noreply,
            assign(socket,
              role_feedback: Support.read_error_feedback(reason, "角色权限读取失败，请重试")
