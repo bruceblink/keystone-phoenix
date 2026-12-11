@@ -57,10 +57,11 @@ Render 部署不属于 1.0.0 发布范围。此前的临时 Render 服务因外�
 - [x] 核验当前主线、正式版本及主线 CI。
 - [x] PR #8 同步最新主线，完整 CI 527 + 214 项通过，默认覆盖率 61.50%。
 - [x] PR #8 已合并，源分支已删除；合并提交 `2a56c80bfd5ca517a3aaa002459dfecc1b400d69`。合并前仅开发计划文档变化，复用精确 head 的完整 CI 证据。
-- [ ] 核验 PR #8 合并后的 [主线 CI 48684684637](https://github.com/bruceblink/keystone-phoenix/actions/runs/48684684637)。
+- [x] PR #8 合并后的 [主线 CI 48684684637](https://github.com/bruceblink/keystone-phoenix/actions/runs/48684684637) 成功：527 项默认测试、214 项集成测试通过，默认覆盖率 61.45%，Fly.io 部署通过。
 - [x] PR #9 按真实 Formatter 差异修复测试格式，并同步 PR #8 合并后的主线；两项变更源码无重叠。新增并发测试仍须真实执行。
-- [ ] 核验锁等待测试、失败回收和会话状态断言的实际结果。
-- [ ] PR #9 完整 CI、合并、源分支清理、主线复验。
+- [x] PR #9 精确 head `e7154105370ed49a424dee0e4e883e1b0e360022` 的 [CI 48684825731](https://github.com/bruceblink/keystone-phoenix/actions/runs/48684825731) 成功：529 项默认测试（含两项新增独立 PostgreSQL 连接锁等待测试）、214 项集成测试通过，默认覆盖率 61.54%；安全审计、严格编译、格式、源码行数和 JS 门禁均通过。
+- [x] PR #9 已 Squash 合并，合并提交 `e8e8d4fa6759b51c1c80dcc233da330c146cb48a`；确认源分支删除，远端仅剩 main，无开放 PR。
+- [ ] PR #9 合并后的 [主线 CI 48688407786](https://github.com/bruceblink/keystone-phoenix/actions/runs/48688407786) 复验及部署核验尚未确认成功；S0 仍为进行中，禁止提前标记 S0 通过。
 
 退出门禁：两个 PR 均完成实际验收与合并；没有未解决的实质缺陷。记录独立连接竞争测试和主线实际证据。
 
