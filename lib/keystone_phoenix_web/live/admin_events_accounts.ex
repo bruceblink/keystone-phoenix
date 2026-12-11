@@ -84,6 +84,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
              content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
            })}
 
+        {:error, reason} when reason in [:permission_denied, :data_scope_denied] ->
+          {:noreply,
+           assign(socket, user_feedback: Support.read_error_feedback(reason, "没有导出权限"))}
+
         {:error, _reason} ->
           {:noreply,
            assign(socket, user_feedback: Feedback.error(:service_unavailable, "Excel 导出失败"))}

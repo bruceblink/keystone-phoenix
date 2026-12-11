@@ -17,14 +17,14 @@ defmodule KeystonePhoenix.User.Presentation do
   }
 
   @doc "批量加载用户关联名称，并返回前端用户字段。"
-  def user_maps(users) when is_list(users) do
-    names = relation_names(users)
+  def user_maps(users, actor \\ nil) when is_list(users) do
+    names = relation_names(users, actor)
     Enum.map(users, &user_to_map(&1, names))
   end
 
   @doc "加载单个用户的关联名称。"
-  def user_to_map_with_relations(user),
-    do: user |> List.wrap() |> user_maps() |> List.first() || user_to_map(user)
+  def user_to_map_with_relations(user, actor \\ nil),
+    do: user |> List.wrap() |> user_maps(actor) |> List.first() || user_to_map(user)
 
   @doc "映射单个用户的稳定字段。"
   def user_to_map(user), do: user_to_map(user, @empty_relation_names)
@@ -68,7 +68,7 @@ defmodule KeystonePhoenix.User.Presentation do
     }
   end
 
-  defp relation_names(users) do
+  defp relation_names(users, actor) do
     role_ids = all_role_ids(users)
 
     %{
@@ -97,7 +97,7 @@ defmodule KeystonePhoenix.User.Presentation do
       users:
         (relation_ids(users, :creator_id) ++ relation_ids(users, :updater_id))
         |> Enum.uniq()
-        |> User.list_users_by_ids()
+        |> User.list_users_by_ids(actor)
         |> names_by_id(:user_id, :username)
     }
   end
