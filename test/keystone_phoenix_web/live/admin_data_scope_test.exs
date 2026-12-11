@@ -28,8 +28,12 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
     {actor, role} = create_scoped_user()
     Repo.update!(Ecto.Changeset.change(role, data_scope: "DEPARTMENT"))
     {_inside, outside} = insert_test_departments()
-    {:ok, peer} = create_user(%{"deptId" => actor.dept_id})
-    {:ok, other} = create_user(%{"deptId" => outside.dept_id})
+    {:ok, peer} = create_user(%{"dept_id" => actor.dept_id})
+    {:ok, other} = create_user(%{"dept_id" => outside.dept_id})
+
+    assert peer.dept_id == actor.dept_id
+    assert other.dept_id == outside.dept_id
+    refute peer.dept_id == other.dept_id
 
     grant(role, ~w(permission:manage user:read department:read config:read server:read role:read))
 
