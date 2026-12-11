@@ -35,6 +35,7 @@ defmodule KeystonePhoenixWeb.UserExportAuthorizationTest do
 
     assert {:ok, page} = User.list_users_for_export(%{"pageSize" => 100}, principal)
     assert page.total == 2
+
     assert MapSet.new(Enum.map(page.rows, & &1["userId"])) ==
              MapSet.new([actor.user_id, peer.user_id])
 

@@ -102,7 +102,10 @@ defmodule KeystonePhoenixWeb.UserController do
 
     case User.get_user(user_id, actor) do
       {:ok, user} ->
-        json(conn, ApiResponse.ok(NativeContract.user(User.user_to_map_with_relations(user, actor))))
+        json(
+          conn,
+          ApiResponse.ok(NativeContract.user(User.user_to_map_with_relations(user, actor)))
+        )
 
       {:error, :not_found} ->
         render_error(conn, :not_found)
