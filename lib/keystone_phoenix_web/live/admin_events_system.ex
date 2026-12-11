@@ -5,9 +5,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
   alias KeystonePhoenix.Dictionary
   alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminEvents.Audit, as: AuditEvents
-  alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminEvents.Notices
   alias KeystonePhoenixWeb.Live.AdminReadSupport
+  alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   @notice_events ~w(refresh-notices filter-notices reset-notice-filter edit-notice new-notice cancel-notice save-notice toggle-notice-status publish-notice toggle-notice-selection toggle-all-notice-selection paginate-notices delete-notices delete-notice)
@@ -158,14 +158,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
   def handle_event("edit-dict-type", %{"dict-id" => dict_id}, socket) do
     if Support.permission_socket?(socket, "dictionary:update") do
-      case Enum.find(socket.assigns.dict_type_rows, &(to_string(&1["dictId"]) == dict_id)) do
-        nil ->
-          {:noreply,
-           assign(socket,
-             dict_feedback: Feedback.error(:resource_not_found, "找不到指定字典类型")
-           )}
+      case ResourceDetails.read(socket, :dict_type, dict_id) do
+        {:error, reason} ->
+          {:noreply, ResourceDetails.reject(socket, :dict_type, dict_id, reason)}
 
-        dict_type ->
+        {:ok, dict_type} ->
           {:noreply,
            assign(socket,
              dict_type_form: Map.merge(Support.empty_dict_type_form(), dict_type),
@@ -293,14 +290,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
   def handle_event("edit-dict-data", %{"dict-code" => dict_code}, socket) do
     if Support.permission_socket?(socket, "dictionary:update") do
-      case Enum.find(socket.assigns.dict_data_rows, &(to_string(&1["dictCode"]) == dict_code)) do
-        nil ->
-          {:noreply,
-           assign(socket,
-             dict_feedback: Feedback.error(:resource_not_found, "找不到指定字典数据")
-           )}
+      case ResourceDetails.read(socket, :dict_data, dict_code) do
+        {:error, reason} ->
+          {:noreply, ResourceDetails.reject(socket, :dict_data, dict_code, reason)}
 
-        dict_data ->
+        {:ok, dict_data} ->
           form =
             Map.merge(Support.empty_dict_data_form(), dict_data)
             |> Map.put("isDefault", if(dict_data["isDefault"] == 1, do: "true", else: "false"))

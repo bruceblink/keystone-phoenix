@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
   alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
+  alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   def handle_event("refresh-config", _params, socket) do
@@ -128,12 +129,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
 
   def handle_event("edit-config", %{"config-id" => config_id}, socket) do
     if Support.permission_socket?(socket, "config:update") do
-      case Enum.find(socket.assigns.config_rows, &(to_string(&1["configId"]) == config_id)) do
-        nil ->
-          {:noreply,
-           assign(socket, config_feedback: Feedback.error(:resource_not_found, "找不到指定配置"))}
+      case ResourceDetails.read(socket, :config, config_id) do
+        {:error, reason} ->
+          {:noreply, ResourceDetails.reject(socket, :config, config_id, reason)}
 
-        config ->
+        {:ok, config} ->
           form =
             Support.empty_config_form()
             |> Map.merge(config)

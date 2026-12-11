@@ -11,16 +11,16 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenu do
   alias KeystonePhoenixWeb.Live.AdminPages.Reload
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenuParams
   alias KeystonePhoenixWeb.Live.AdminReadSupport
+  alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   def edit(%{"menu-id" => menu_id}, socket) do
     if Support.permission_socket?(socket, "menu:update") do
-      case Enum.find(socket.assigns.menu_rows, &(to_string(&1["menuId"] || &1["id"]) == menu_id)) do
-        nil ->
-          {:noreply,
-           assign(socket, menu_feedback: Feedback.error(:resource_not_found, "找不到指定菜单"))}
+      case ResourceDetails.read(socket, :menu, menu_id) do
+        {:error, reason} ->
+          {:noreply, ResourceDetails.reject(socket, :menu, menu_id, reason)}
 
-        menu ->
+        {:ok, menu} ->
           form = menu_form(menu)
 
           case load_role_codes(menu_id, socket) do
@@ -34,7 +34,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenu do
                )}
 
             {:error, reason} ->
-              {:noreply, assign(socket, menu_feedback: Support.form_error({:error, reason}))}
+              {:noreply, ResourceDetails.reject(socket, :menu, menu_id, reason)}
           end
       end
     else

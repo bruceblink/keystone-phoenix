@@ -6,7 +6,11 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
 
   alias KeystonePhoenix.Auth.Session
   alias KeystonePhoenix.Authz.{PolicyCache, SysPermission, SysRolePermission}
+  alias KeystonePhoenix.Notice
+  alias KeystonePhoenix.Notice.SysNotice
   alias KeystonePhoenix.Repo
+  alias KeystonePhoenix.Config.SysConfig
+  alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenix.User
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport
@@ -181,6 +185,106 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
     refute Enum.any?(assigns.dept_rows, &(&1["deptId"] == child.dept_id))
     assert Feedback.code(assigns.dept_feedback) == "resource_not_found"
     assert authenticated?(assigns)
+  end
+
+  test "cached owner notice is denied after ownership changes", %{conn: conn} do
+    {actor, role} = create_scoped_user()
+    Repo.update!(Ecto.Changeset.change(role, data_scope: "OWNER"))
+    {:ok, other} = create_user(%{})
+    grant(role, ~w(permission:manage notice:read notice:create notice:update))
+
+    {:ok, notice} =
+      Notice.create_notice(
+        %{"noticeTitle" => "原公告", "noticeContent" => "原内容", "noticeType" => "NOTICE"},
+        authorization: %{
+          principal: Map.put(actor, :permissions, ["notice:create"])
+        }
+      )
+
+    {:ok, view, _html} = login_view(conn, actor)
+    render_click(view, "show-panel", %{"panel" => "notices"})
+
+    assert Enum.any?(live_socket(view).assigns.notice_rows, &(&1["noticeId"] == notice.notice_id))
+
+    notice =
+      Repo.update!(Ecto.Changeset.change(notice, notice_content: "最新内容"))
+
+    render_click(view, "edit-notice", %{"notice-id" => notice.notice_id})
+    assert live_socket(view).assigns.notice_form["noticeContent"] == "最新内容"
+
+    Repo.update!(Ecto.Changeset.change(notice, owner_id: other.user_id))
+    render_click(view, "edit-notice", %{"notice-id" => notice.notice_id})
+    assigns = live_socket(view).assigns
+
+    assert assigns.active_modal == nil
+    assert assigns.notice_form == AdminSupport.empty_notice_form()
+    refute Enum.any?(assigns.notice_rows, &(&1["noticeId"] == notice.notice_id))
+    assert Feedback.code(assigns.notice_feedback) == "resource_not_found"
+    assert Repo.get!(SysNotice, notice.notice_id).owner_id == other.user_id
+    assert authenticated?(assigns)
+  end
+
+  test "global detail reads require the domain resource scope even with cached rows", %{conn: conn} do
+    {actor, role} = create_scoped_user()
+    Repo.update!(Ecto.Changeset.change(role, data_scope: "SELF"))
+
+    grant(
+      role,
+      ~w(permission:manage config:read post:read dictionary:read role:read menu:read)
+    )
+
+    {:ok, view, _html} = login_view(conn, actor)
+    socket = live_socket(view)
+    id = KeystonePhoenix.Identity.v7()
+
+    for {kind, rows_key, id_key} <- [
+          {:config, :config_rows, "configId"},
+          {:post, :post_rows, "postId"},
+          {:dict_type, :dict_type_rows, "dictId"},
+          {:dict_data, :dict_data_rows, "dictCode"},
+          {:role, :role_rows, "roleId"},
+          {:menu, :menu_rows, "menuId"}
+        ] do
+      cached = Phoenix.Component.assign(socket, [{rows_key, [%{id_key => id}]}])
+
+      assert {:error, :data_scope_denied} = ResourceDetails.read(cached, kind, id)
+
+      rejected = ResourceDetails.reject(cached, kind, id, :data_scope_denied)
+      assert rejected.assigns[rows_key] == []
+      assert rejected.assigns.active_modal == nil
+    end
+  end
+
+  test "configuration details reload current data rather than the cached value", %{conn: conn} do
+    {actor, role} = create_scoped_user()
+    grant(role, ~w(permission:manage config:read config:update))
+
+    config =
+      %SysConfig{}
+      |> SysConfig.changeset(%{
+        config_name: "详情测试配置",
+        config_key: unique("detail_config"),
+        config_value: "old",
+        is_allow_change: true
+      })
+      |> Repo.insert!()
+
+    {:ok, view, _html} = login_view(conn, actor)
+    render_click(view, "show-panel", %{"panel" => "configs"})
+    assert Enum.any?(live_socket(view).assigns.config_rows, &(&1["configId"] == config.config_id))
+
+    Repo.update!(Ecto.Changeset.change(config, config_value: "current"))
+    render_click(view, "edit-config", %{"config-id" => config.config_id})
+    assert live_socket(view).assigns.config_form["configValue"] == "current"
+
+    Repo.update!(Ecto.Changeset.change(config, deleted: true))
+    render_click(view, "edit-config", %{"config-id" => config.config_id})
+    assigns = live_socket(view).assigns
+
+    assert assigns.active_modal == nil
+    assert assigns.config_form == AdminSupport.empty_config_form()
+    refute Enum.any?(assigns.config_rows, &(&1["configId"] == config.config_id))
+    assert Feedback.code(assigns.config_feedback) == "resource_not_found"
   end
 
   defp grant(role, codes) do

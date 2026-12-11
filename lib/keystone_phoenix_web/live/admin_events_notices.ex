@@ -7,6 +7,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Notices do
   alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminReadSupport
+  alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   def handle_event("refresh-notices", _params, socket) do
@@ -55,12 +56,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Notices do
 
   def handle_event("edit-notice", %{"notice-id" => notice_id}, socket) do
     if Support.permission_socket?(socket, "notice:update") do
-      case Enum.find(socket.assigns.notice_rows, &(to_string(&1["noticeId"]) == notice_id)) do
-        nil ->
-          {:noreply,
-           assign(socket, notice_feedback: Feedback.error(:resource_not_found, "找不到指定公告"))}
+      case ResourceDetails.read(socket, :notice, notice_id) do
+        {:error, reason} ->
+          {:noreply, ResourceDetails.reject(socket, :notice, notice_id, reason)}
 
-        notice ->
+        {:ok, notice} ->
           {:noreply,
            assign(socket, notice_form: notice, notice_feedback: nil, active_modal: "notice")}
       end
