@@ -41,5 +41,28 @@ defmodule KeystonePhoenixWeb.Live.OrganizationRoleSelectionTest do
     assert retried.assigns.unallocated_role_user_rows == [%{"userId" => "candidate"}]
     assert retried.assigns.page_nums == socket.assigns.page_nums
     assert Feedback.message(retried.assigns.role_user_feedback) == "角色成员读取失败，请重试"
+
+    for {reason, code} <- [
+          {:permission_denied, "permission_denied"},
+          {:data_scope_denied, "data_scope_denied"},
+          {:not_found, "resource_not_found"},
+          {:authorization_unavailable, "service_unavailable"}
+        ] do
+      rejected = OrganizationRoleSelection.role_users_failed(socket, "old-role", "旧角色", reason)
+
+      assert rejected.assigns.selected_role_id == ""
+      assert rejected.assigns.selected_role_name == ""
+      assert rejected.assigns.allocated_role_user_rows == []
+      assert rejected.assigns.unallocated_role_user_rows == []
+      assert rejected.assigns.role_user_totals == %{allocated: 0, unallocated: 0}
+
+      assert rejected.assigns.page_nums == %{
+               "role-users-allocated" => 1,
+               "role-users-unallocated" => 1
+             }
+
+      assert Feedback.code(rejected.assigns.role_user_feedback) == code
+      assert Feedback.code(rejected.assigns.role_feedback) == code
+    end
   end
 end

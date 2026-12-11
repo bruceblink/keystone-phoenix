@@ -4,6 +4,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers do
   import Phoenix.Component, only: [assign: 2, assign: 3]
 
   alias KeystonePhoenix.Role
+  alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleSelection
   alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
@@ -28,12 +29,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers do
     end)
   end
 
-  @doc "按当前角色读取指定栏的页面；失败时保留原页和数据。"
+  @doc "按当前角色读取指定栏的页面；授权失败时清除旧数据。"
   def paginate(socket, panel, page) do
     role_id = socket.assigns.selected_role_id
     size = socket.assigns.page_sizes[panel]
 
-    if role_id != "" and Support.permission_socket?(socket, "role:read") do
+    if role_id != "" do
       case AdminReadSupport.role_users_page(
              role_id,
              socket,
@@ -58,7 +59,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers do
 
         {:error, reason} ->
           {:noreply,
-           assign(socket, role_user_feedback: Support.read_error_feedback(reason, "角色成员读取失败，请重试"))}
+           OrganizationRoleSelection.role_users_failed(
+             socket,
+             role_id,
+             socket.assigns.selected_role_name,
+             reason
+           )}
       end
     else
       {:noreply, socket}
@@ -106,8 +112,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers do
 
       {:error, reason} ->
         {:noreply,
-         assign(socket,
-           role_user_feedback: Support.read_error_feedback(reason, "角色用户已更新，但列表刷新失败，请重试")
+         OrganizationRoleSelection.role_users_failed(
+           socket,
+           role_id,
+           socket.assigns.selected_role_name,
+           reason,
+           "角色用户已更新，但列表刷新失败，请重试"
          )}
     end
   end

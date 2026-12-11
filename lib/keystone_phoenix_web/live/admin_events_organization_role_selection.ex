@@ -6,24 +6,43 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleSelection do
   alias KeystonePhoenixWeb.Live.AdminSupport
   alias KeystonePhoenixWeb.Live.AdminPages.OrganizationFilters
 
-  @doc "角色切换读取失败时清理其他角色的数据；重试当前角色失败时保留已显示的数据。"
-  def role_users_failed(socket, role_id, role_name, reason) do
-    socket =
-      if socket.assigns.selected_role_id == role_id do
-        socket
-      else
-        assign(socket,
-          allocated_role_user_rows: [],
-          unallocated_role_user_rows: [],
-          role_user_totals: %{allocated: 0, unallocated: 0},
-          page_nums: reset_member_pages(socket.assigns.page_nums)
-        )
-      end
+  @doc "仅临时服务故障允许保留同一角色的成员缓存；授权拒绝和目标不存在时关闭面板。"
+  def role_users_failed(socket, role_id, role_name, reason),
+    do: role_users_failed(socket, role_id, role_name, reason, "角色成员读取失败，请重试")
 
+  def role_users_failed(socket, role_id, role_name, reason, message) do
+    feedback = AdminSupport.read_error_feedback(feedback_reason(reason), message)
+
+    if reason in [:service_unavailable, :unavailable, :storage_error] do
+      socket =
+        if socket.assigns.selected_role_id == role_id do
+          socket
+        else
+          clear_member_rows(socket)
+        end
+
+      assign(socket,
+        selected_role_id: role_id,
+        selected_role_name: role_name,
+        role_user_feedback: feedback
+      )
+    else
+      socket
+      |> clear_role_selection()
+      |> assign(role_feedback: feedback, role_user_feedback: feedback)
+    end
+  end
+
+  defp feedback_reason(:authorization_unavailable), do: :service_unavailable
+  defp feedback_reason(:authorization_required), do: :permission_denied
+  defp feedback_reason(reason), do: reason
+
+  defp clear_member_rows(socket) do
     assign(socket,
-      selected_role_id: role_id,
-      selected_role_name: role_name,
-      role_user_feedback: AdminSupport.read_error_feedback(reason, "角色成员读取失败，请重试")
+      allocated_role_user_rows: [],
+      unallocated_role_user_rows: [],
+      role_user_totals: %{allocated: 0, unallocated: 0},
+      page_nums: reset_member_pages(socket.assigns.page_nums)
     )
   end
 

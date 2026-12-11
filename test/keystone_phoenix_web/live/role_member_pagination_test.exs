@@ -10,6 +10,8 @@ defmodule KeystonePhoenixWeb.RoleMemberPaginationTest do
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Role.SysRole
   alias KeystonePhoenix.User.SysUserRole
+  alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers
+  alias KeystonePhoenixWeb.Live.AdminPages.Feedback
 
   setup do
     ensure_captcha_config()
@@ -77,6 +79,47 @@ defmodule KeystonePhoenixWeb.RoleMemberPaginationTest do
 
     render_click(view, "close-role-users")
     assert live_socket(view).assigns.role_user_totals == %{allocated: 0, unallocated: 0}
+  end
+
+  @tag :integration
+  test "成员读取被拒绝或目标消失时清除两栏旧数据", %{conn: conn, admin: admin, target: target} do
+    {:ok, view, _html} = login_view(conn, admin)
+    render_click(view, "show-panel", %{"panel" => "roles"})
+    render_click(view, "select-role", %{"role-id" => target.role_id})
+    render_click(view, "paginate", %{"panel" => "role-users-allocated", "page" => "2"})
+
+    socket = live_socket(view)
+    assert socket.assigns.allocated_role_user_rows != []
+    assert socket.assigns.unallocated_role_user_rows != []
+    assert socket.assigns.page_nums["role-users-allocated"] == 2
+
+    denied = Phoenix.Component.assign(socket, permissions: [])
+
+    assert {:noreply, rejected} =
+             OrganizationRoleUsers.paginate(denied, "role-users-allocated", 1)
+
+    assert_cleared_members(rejected.assigns, "permission_denied")
+
+    Repo.update!(Ecto.Changeset.change(target, deleted: true))
+    render_click(view, "paginate", %{"panel" => "role-users-allocated", "page" => "1"})
+
+    assigns = live_socket(view).assigns
+    assert_cleared_members(assigns, "resource_not_found")
+    assert authenticated?(assigns)
+
+    render_click(view, "select-role", %{"role-id" => target.role_id})
+    assert_cleared_members(live_socket(view).assigns, "resource_not_found")
+  end
+
+  defp assert_cleared_members(assigns, code) do
+    assert assigns.selected_role_id == ""
+    assert assigns.selected_role_name == ""
+    assert assigns.allocated_role_user_rows == []
+    assert assigns.unallocated_role_user_rows == []
+    assert assigns.role_user_totals == %{allocated: 0, unallocated: 0}
+    assert assigns.page_nums["role-users-allocated"] == 1
+    assert assigns.page_nums["role-users-unallocated"] == 1
+    assert Feedback.code(assigns.role_feedback) == code
   end
 
   defp role(label) do
