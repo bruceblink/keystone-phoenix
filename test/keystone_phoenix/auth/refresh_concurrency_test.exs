@@ -5,6 +5,7 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias KeystonePhoenix.Auth
+  alias KeystonePhoenix.Auth.{AuthSession, BrowserSession, RefreshToken}
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.User
   alias KeystonePhoenix.User.SysUser
@@ -85,6 +86,14 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
     # 并发请求中的旧令牌会被视为重用，整个刷新族必须撤销。
     refute with_unboxed(fn -> Auth.Session.active?(fixture.user_id, claims["jti"]) end)
     assert {:error, :invalid_token} = Auth.authenticate_access_token(winning_tokens.token)
+  end
+
+  test "refresh rejects an idle deadline that expires while waiting for a session row lock" do
+    assert_expired_while_waiting(&Auth.refresh/1)
+  end
+
+  test "browser restore rejects an idle deadline that expires while waiting for a session row lock" do
+    assert_expired_while_waiting(&BrowserSession.restore/1)
   end
 
   test "password reset cannot leave a session created by an overlapping refresh" do
@@ -243,6 +252,47 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
              end)
   end
 
+  defp assert_expired_while_waiting(operation) do
+    fixture = create_fixture()
+    lock_holder = hold_refresh_row(fixture.jti)
+    parent = self()
+    result_ref = make_ref()
+
+    task =
+      spawn_monitor(fn ->
+        result = with_unboxed(fn -> operation.(fixture.refresh_token) end)
+        send(parent, {result_ref, result})
+      end)
+
+    on_exit(fn ->
+      release_lock_holder(lock_holder)
+      await_task(lock_holder)
+      if Process.alive?(elem(task, 0)), do: await_task(task)
+
+      with_unboxed(fn ->
+        Repo.delete_all(from(session in AuthSession, where: session.user_id == ^fixture.user_id))
+        Repo.delete_all(from(user in SysUser, where: user.user_id == ^fixture.user_id))
+      end)
+    end)
+
+    assert_receive {:refresh_row_locked, locker_pid}, 5_000
+    assert :ok = await_refresh_waiters(System.monotonic_time(:millisecond) + 15_000, 1)
+
+    # 确认独立连接已等待行锁后，由锁持有者提交刚刚到期的空闲期限。
+    # 截止时间严格晚于等待者开始查询的时间，避免依赖固定 sleep。
+    send(locker_pid, :expire_and_release)
+
+    assert {:error, :invalid_refresh_token} =
+             await_result(elem(task, 0), elem(task, 1), result_ref)
+
+    with_unboxed(fn ->
+      assert Repo.get_by!(AuthSession, user_id: fixture.user_id).jti == fixture.jti
+      assert Repo.aggregate(from(t in RefreshToken, where: t.user_id == ^fixture.user_id), :count) ==
+               1
+      refute Auth.Session.active?(fixture.user_id, fixture.jti)
+    end)
+  end
+
   defp await_task({pid, monitor_ref}) do
     receive do
       {:DOWN, ^monitor_ref, :process, ^pid, _reason} -> :ok
@@ -324,7 +374,13 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
           send(test_pid, {:refresh_row_locked, self()})
 
           receive do
-            :release -> :ok
+            :release ->
+              :ok
+
+            :expire_and_release ->
+              Repo.update_all(from(session in AuthSession, where: session.jti == ^jti),
+                set: [idle_expires_at: DateTime.utc_now()]
+              )
           after
             10_000 -> Repo.rollback(:lock_timeout)
           end
@@ -333,7 +389,7 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
     end)
   end
 
-  defp await_refresh_waiters(deadline) do
+  defp await_refresh_waiters(deadline, expected \\ 2) do
     result =
       with_unboxed(fn ->
         Repo.query!("""
@@ -356,12 +412,12 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
 
     case {result.rows, System.monotonic_time(:millisecond) < deadline} do
       {[[row_waiters, advisory_waiters]], _remaining?}
-      when row_waiters + advisory_waiters == 2 ->
+      when row_waiters + advisory_waiters == expected ->
         :ok
 
       {_, true} ->
         Process.sleep(10)
-        await_refresh_waiters(deadline)
+        await_refresh_waiters(deadline, expected)
 
       _ ->
         {:error, :waiter_count_mismatch}

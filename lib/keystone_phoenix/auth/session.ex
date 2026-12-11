@@ -119,16 +119,16 @@ defmodule KeystonePhoenix.Auth.Session do
   @doc "在用户锁和会话行锁内轮换刷新令牌；重用旧令牌会撤销整个令牌族。"
   def rotate(user_id, jti, session_id, refresh_token, issue_tokens)
       when is_function(issue_tokens, 2) do
-    now = DateTime.utc_now()
-
     Repo.transaction(fn ->
       lock_user(user_id)
 
       with %AuthSession{} = session <- current_session(user_id, jti, session_id),
            {:ok, user} <- User.get_user(user_id),
            true <- user.status == 1,
-           :ok <- verify_current_refresh(session, jti, refresh_token, now),
+           {:ok, token} <- verify_current_refresh(session, jti, refresh_token),
            {:ok, tokens} <- issue_tokens.(user, session),
+           now <- DateTime.utc_now(),
+           :ok <- verify_refresh_deadlines(session, token, now),
            :ok <- persist_rotation(session, jti, tokens, now) do
         Map.put(tokens, :current_user, KeystonePhoenix.Auth.current_login_user(user))
       else
@@ -278,8 +278,9 @@ defmodule KeystonePhoenix.Auth.Session do
     Repo.one(query)
   end
 
-  defp verify_current_refresh(session, jti, refresh_token, now) do
+  defp verify_current_refresh(session, jti, refresh_token) do
     token = Repo.get(RefreshToken, jti)
+    now = DateTime.utc_now()
 
     cond do
       is_nil(token) ->
@@ -294,15 +295,18 @@ defmodule KeystonePhoenix.Auth.Session do
       not is_nil(token.revoked_at) or not is_nil(token.reused_at) ->
         reuse_result(session, jti, now)
 
-      expired?(token.expires_at, now) or expired?(token.idle_expires_at, now) ->
-        reuse_result(session, jti, now)
-
-      expired?(session.refresh_expires_at, now) or expired?(session.idle_expires_at, now) ->
-        reuse_result(session, jti, now)
+      not session.active or not is_nil(session.revoked_at) or session.jti != jti ->
+        {:error, :invalid_refresh_token}
 
       true ->
-        :ok
+        with :ok <- verify_refresh_deadlines(session, token, now), do: {:ok, token}
     end
+  end
+
+  defp verify_refresh_deadlines(session, token, now) do
+    if RefreshToken.expired?(token, session, now),
+      do: reuse_result(session, token.id, now),
+      else: :ok
   end
 
   defp persist_rotation(session, old_jti, tokens, now) do
@@ -564,8 +568,6 @@ defmodule KeystonePhoenix.Auth.Session do
     :ok
   end
 
-  # DateTime 结构体的项顺序不代表时间先后，过期判断统一比较实际时刻。
-  defp expired?(value, now), do: DateTime.compare(value, now) != :gt
   defp normalize_client_id(value) when is_binary(value) and value != "", do: value
   defp normalize_client_id(_value), do: @default_client_id
 

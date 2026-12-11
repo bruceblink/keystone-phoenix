@@ -18,12 +18,12 @@ defmodule KeystonePhoenix.Auth.BrowserSession do
   end
 
   defp restore(refresh_token, previous_access) do
-    with {:ok, %{"sub" => user_id, "sid" => session_id, "jti" => token_id}} <-
+    with {:ok, %{"sub" => user_id, "sid" => session_id, "jti" => token_id, "exp" => exp}} <-
            Token.verify(refresh_token, Token.refresh_type()) do
       token_hash = RefreshToken.hash(refresh_token)
 
       Session.with_user_lock(user_id, fn ->
-        restore_active(user_id, session_id, token_id, token_hash, previous_access)
+        restore_active(user_id, session_id, token_id, token_hash, previous_access, exp)
       end)
     else
       _ -> {:error, :invalid_refresh_token}
@@ -32,12 +32,14 @@ defmodule KeystonePhoenix.Auth.BrowserSession do
 
   # 页面重载和连接恢复会共用一个 Cookie。使用当前令牌恢复会话时保留令牌版本，
   # 让多个页面都能连接。REST 刷新接口仍由 Session.rotate/5 处理令牌轮换和重用。
-  defp restore_active(user_id, session_id, token_id, token_hash, previous_access) do
+  defp restore_active(user_id, session_id, token_id, token_hash, previous_access, exp) do
     now = DateTime.utc_now()
 
     with {%AuthSession{} = session, %RefreshToken{} = refresh} <-
            find_active_credentials(user_id, session_id, token_id, token_hash, now),
          {:ok, %{status: 1} = user} <- User.get_user(user_id),
+         now <- DateTime.utc_now(),
+         true <- exp > DateTime.to_unix(now) and not RefreshToken.expired?(refresh, session, now),
          true <- recoverable_access?(previous_access, session, user, now),
          {:ok, access} <- Token.issue_browser_access(user, session) do
       idle_expires_at = AuthSession.idle_deadline(now, session.refresh_expires_at)
@@ -59,7 +61,8 @@ defmodule KeystonePhoenix.Auth.BrowserSession do
   defp recoverable_access?(nil, _session, _user, _now), do: true
 
   defp recoverable_access?(claims, session, user, now) do
-    claims["sub"] == user.user_id and claims["sid"] == session.id and
+    claims["exp"] > DateTime.to_unix(now) and
+      claims["sub"] == user.user_id and claims["sid"] == session.id and
       claims["client_id"] == session.client_id and
       Token.session_access_token_id(claims) == session.access_token_id and
       EnrollmentRecovery.allowed?(claims, session, user, now)

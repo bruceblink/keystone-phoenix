@@ -392,7 +392,10 @@ defmodule KeystonePhoenix.Auth do
          session_id when is_binary(session_id) <- claims["sid"],
          {:ok, tokens} <-
            Session.rotate(user_id, jti, session_id, refresh_token, fn user, session ->
-             issue_pair_for_session(user, session)
+             # 等待数据库锁期间，原 JWT 也可能到期。
+             if claims["exp"] > System.system_time(:second),
+               do: issue_pair_for_session(user, session),
+               else: {:error, :invalid_refresh_token}
            end) do
       {:ok, tokens}
     else
