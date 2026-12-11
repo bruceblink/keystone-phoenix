@@ -287,8 +287,10 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
 
     with_unboxed(fn ->
       assert Repo.get_by!(AuthSession, user_id: fixture.user_id).jti == fixture.jti
+
       assert Repo.aggregate(from(t in RefreshToken, where: t.user_id == ^fixture.user_id), :count) ==
                1
+
       refute Auth.Session.active?(fixture.user_id, fixture.jti)
     end)
   end
