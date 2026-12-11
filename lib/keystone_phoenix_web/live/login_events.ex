@@ -439,6 +439,7 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       permissions: permissions,
       role_scope_allowed: role_scope_allowed,
       auth_context: Authentication.context(current_user, permissions),
+      pending_admin_jobs: %{},
       panel_access: panel_access,
       read_only: not admin?,
       access_token: tokens.token,
