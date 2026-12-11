@@ -10,6 +10,7 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
   alias KeystonePhoenix.Auth.Mfa.RecentAuthentication
   alias KeystonePhoenix.Auth.Captcha
   alias KeystonePhoenix.Role
+  alias KeystonePhoenix.User.RoleMembership
   alias KeystonePhoenixWeb.Live.LoginState
 
   @public_events ~w(login force-login cancel-force-login verify-login-mfa cancel-login-mfa refresh-captcha logout change-initial-password cancel-initial-password)
@@ -131,7 +132,7 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
       user: Map.take(user, ~w(userId roleId deptId)),
       roles: role_codes(user),
       permissions: Enum.sort(permissions),
-      role: role_context(user["roleId"])
+      role_policies: role_contexts(user)
     }
   end
 
@@ -217,13 +218,26 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
   defp step_up_message("change-profile-password"), do: "修改密码需要完成二次认证"
   defp step_up_message(_event), do: "此操作需要完成二次认证"
 
-  defp role_context(nil), do: nil
+  # 关联表是多角色策略的来源；无关联记录时保留旧 role_id 的兼容语义。
+  # 按 UUID 排序并保留缺失角色的 ID，使结果不受数据库返回顺序影响。
+  defp role_contexts(user) do
+    role_ids =
+      case RoleMembership.list_role_ids_for_user(user["userId"]) do
+        [] -> List.wrap(user["roleId"])
+        ids -> ids
+      end
 
-  defp role_context(role_id) do
-    case Role.get_role(role_id) do
-      {:ok, role} -> Map.take(role, [:role_key, :data_scope, :dept_id_set, :status, :deleted])
-      {:error, :not_found} -> nil
-    end
+    policies =
+      role_ids
+      |> Role.list_roles_by_ids()
+      |> Map.new(fn role ->
+        {role.role_id, Map.take(role, [:role_key, :data_scope, :dept_id_set, :status, :deleted])}
+      end)
+
+    role_ids
+    |> Enum.uniq()
+    |> Enum.sort()
+    |> Enum.map(&{&1, Map.get(policies, &1)})
   end
 
   # 角色关联变更可能不改变首选 role_id；保存完整角色编码集合，确保 LiveView
