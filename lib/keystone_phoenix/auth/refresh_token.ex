@@ -23,6 +23,17 @@ defmodule KeystonePhoenix.Auth.RefreshToken do
   @doc "生成数据库保存的刷新令牌摘要。"
   def hash(token), do: :crypto.hash(:sha256, token) |> Base.encode16(case: :lower)
 
+  @doc "比较刷新令牌和会话的绝对及空闲期限，等于截止时间也视为过期。"
+  def expired?(token, session, now) do
+    [
+      token.expires_at,
+      token.idle_expires_at,
+      session.refresh_expires_at,
+      session.idle_expires_at
+    ]
+    |> Enum.any?(&(DateTime.compare(&1, now) != :gt))
+  end
+
   def changeset(token, attrs) do
     token
     |> cast(attrs, [
