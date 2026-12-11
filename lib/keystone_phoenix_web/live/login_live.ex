@@ -303,8 +303,8 @@ defmodule KeystonePhoenixWeb.LoginLive do
     do: LoginNotifications.handle_async(name, result, socket)
 
   @impl true
-  def handle_info({:admin_job_finished, job_id, result}, socket),
-    do: KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs.handle_info(job_id, result, socket)
+  def handle_info({:admin_job_finished, request, job_id, result}, socket),
+    do: KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs.handle_info(request, job_id, result, socket)
 
   def handle_info({:api_key_expiry_tick, _token} = message, socket),
     do: SecurityEvents.handle_info(message, socket)
