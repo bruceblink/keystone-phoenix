@@ -85,8 +85,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
            })}
 
         {:error, reason} when reason in [:permission_denied, :data_scope_denied] ->
-          {:noreply,
-           assign(socket, user_feedback: Support.read_error_feedback(reason, "没有导出权限"))}
+          {:noreply, assign(socket, user_feedback: Support.read_error_feedback(reason, "没有导出权限"))}
 
         {:error, _reason} ->
           {:noreply,
