@@ -111,9 +111,9 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
       job_log_rows: []
     }
 
-  @doc "Loads only list data granted to a non-admin LiveView session."
+  @doc "Loads only list data granted to the current LiveView principal."
   def load_dashboard_for_permissions(user, permissions) do
-    access = panel_access(permissions)
+    access = panel_access(permissions, user)
     dashboard = empty_dashboard()
     options = [authorization: %{principal: Map.put(user, :permissions, permissions)}]
     dictionary = if access["dicts"], do: load_dictionary("", options), else: empty_dictionary()
@@ -161,9 +161,10 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   end
 
   def load_users_for_socket(socket, params \\ %{}) do
-    if admin_socket?(socket),
-      do: load_users(params),
-      else: load_users_for_user(socket.assigns.current_user, params)
+    case AdminReadSupport.users(socket, params) do
+      {:ok, rows} -> rows
+      {:error, _reason} -> []
+    end
   end
 
   def load_users_for_socket_result(socket, params \\ %{}),
@@ -245,9 +246,8 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     do: AdminReadSupport.dictionary_data(socket, dict_type, authorization_options(socket))
 
   def dict_type_allowed?(socket, dict_type) when is_binary(dict_type) do
-    admin_socket?(socket) or
-      ("dictionary:read" in List.wrap(socket.assigns[:permissions]) and
-         Enum.any?(socket.assigns[:dict_type_rows] || [], &(&1["dictType"] == dict_type)))
+    panel_allowed?(socket, "dicts") and
+      Enum.any?(socket.assigns[:dict_type_rows] || [], &(&1["dictType"] == dict_type))
   end
 
   def dict_type_allowed?(_socket, _dict_type), do: false
@@ -322,9 +322,10 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   end
 
   def load_depts_for_socket(socket) do
-    if admin_socket?(socket),
-      do: load_depts(),
-      else: load_depts_for_user(socket.assigns.current_user)
+    case AdminReadSupport.departments(socket) do
+      {:ok, rows} -> rows
+      {:error, _reason} -> []
+    end
   end
 
   def load_depts do
@@ -474,32 +475,27 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def permission_socket?(_socket, _permission), do: false
 
   def panel_allowed?(socket, panel) do
-    admin_socket?(socket) or
-      (authenticated_socket?(socket) and
-         (panel in ["overview", "profile"] or
-            (Enum.any?(Map.get(@panel_permissions, panel, []), &permission_socket?(socket, &1)) and
-               scope_panel_allowed?(
-                 socket.assigns.current_user,
-                 panel,
-                 socket.assigns[:permissions]
-               ))))
+    authenticated_socket?(socket) and
+      (panel in ["overview", "profile"] or
+         (Enum.any?(Map.get(@panel_permissions, panel, []), &permission_socket?(socket, &1)) and
+            scope_panel_allowed?(
+              socket.assigns.current_user,
+              panel,
+              socket.assigns[:permissions]
+            )))
   end
 
   defp scope_panel_allowed?(nil, _panel, _permissions), do: true
 
   defp scope_panel_allowed?(user, panel, permissions) when is_map(user) do
-    if is_nil(Map.get(user, :user_id, Map.get(user, "userId"))) do
-      true
-    else
-      principal = Map.put(user, :permissions, List.wrap(permissions))
+    principal = Map.put(user, :permissions, List.wrap(permissions))
 
-      case Map.get(@panel_resources, panel) do
-        nil ->
-          true
+    case Map.get(@panel_resources, panel) do
+      nil ->
+        true
 
-        resource ->
-          Authz.resource_scope_allowed?(principal, resource, panel_scope_context(resource))
-      end
+      resource ->
+        Authz.resource_scope_allowed?(principal, resource, panel_scope_context(resource))
     end
   end
 

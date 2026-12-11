@@ -12,7 +12,6 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
   alias KeystonePhoenixWeb.Live.AdminSupport
   alias KeystonePhoenixWeb.Live.Authentication
 
-  @monitor_permissions ["cache:refresh", "server:read", "online-session:read", "audit:read"]
   @visible_resources [:server, :network, :cache, :online_users]
   @resource_fields %{
     server: [server_info: :monitor_server_info],
@@ -29,7 +28,6 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
 
   # 先显示监控页，再在一个后台任务中读取快照。刷新只保留最新一次请求。
   def assign_monitor(socket, feedback \\ nil) do
-    admin? = AdminSupport.admin_socket?(socket)
     permissions = socket.assigns.permissions
     page = socket.assigns.page_nums["online-users"]
     size = socket.assigns.page_sizes["online-users"]
@@ -49,7 +47,7 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
       # 四项读取分别授权，同一次快照复用已读取的角色关联。
       options = update_in(options, [:authorization, :principal], &Principal.from_user/1)
 
-      MonitorSnapshot.load(admin?, permissions, page, size, options, fn ->
+      MonitorSnapshot.load(false, permissions, page, size, options, fn ->
         :atomics.get(request, 1) == 1
       end)
     end)
@@ -95,7 +93,7 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
     snapshot =
       MonitorSnapshot.load_resource(
         resource,
-        AdminSupport.admin_socket?(socket),
+        false,
         List.wrap(socket.assigns[:permissions]),
         get_in(socket.assigns, [:page_nums, "online-users"]) || 1,
         get_in(socket.assigns, [:page_sizes, "online-users"]) || 50,
@@ -157,10 +155,7 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
     end
   end
 
-  def access?(socket) do
-    AdminSupport.admin_socket?(socket) or
-      Enum.any?(@monitor_permissions, &AdminSupport.permission_socket?(socket, &1))
-  end
+  def access?(socket), do: AdminSupport.panel_allowed?(socket, "monitor")
 
   defp assign_resource_fields(socket, resource, snapshot) do
     Enum.reduce(Map.fetch!(@resource_fields, resource), socket, fn {source, target}, current ->

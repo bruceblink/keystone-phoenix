@@ -401,10 +401,7 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
 
     admin? = Authz.admin?(Map.put(current_user, :permissions, permissions))
 
-    dashboard =
-      if admin?,
-        do: AdminSupport.load_dashboard(),
-        else: AdminSupport.load_dashboard_for_permissions(current_user, permissions)
+    dashboard = AdminSupport.load_dashboard_for_permissions(current_user, permissions)
 
     role_scope_allowed =
       case Map.fetch(dashboard, :role_scope_allowed) do
