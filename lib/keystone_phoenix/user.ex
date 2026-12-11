@@ -78,6 +78,24 @@ defmodule KeystonePhoenix.User do
     end
   end
 
+  @doc "Reads one active user within the current actor's data scope."
+  def get_user(id, actor) when is_map(actor) do
+    case Params.parse_uuid(id) do
+      {:ok, id} ->
+        query = from(u in SysUser, where: u.user_id == ^id and u.deleted == false)
+
+        case query |> Authz.scope_query(actor) |> Repo.one() do
+          nil -> {:error, :not_found}
+          user -> {:ok, user}
+        end
+
+      :error ->
+        {:error, :not_found}
+    end
+  end
+
+  def get_user(_id, _actor), do: {:error, :not_found}
+
   @doc "Returns active users keyed by ID with one database query."
   @spec list_users_by_ids(list()) :: [SysUser.t()]
   def list_users_by_ids(ids) when is_list(ids) do

@@ -9,6 +9,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
   alias KeystonePhoenixWeb.Live.AdminEventsAccountsParams, as: AccountParams
   alias KeystonePhoenixWeb.Live.AdminEvents.Profile, as: ProfileEvents
   alias KeystonePhoenixWeb.Live.AdminEvents.AccountsRoles
+  alias KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails
   alias KeystonePhoenixWeb.Live.AdminEvents.AccountsUserDeletion
   alias KeystonePhoenixWeb.Live.Authentication
   alias KeystonePhoenixWeb.Live.OperationAudit
@@ -168,35 +169,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
   def handle_event("toggle-user-role", params, socket),
     do: AccountsRoles.handle_event(params, socket)
 
-  def handle_event("edit-user", %{"user-id" => user_id}, socket) do
-    if Support.permission_socket?(socket, "user:update") do
-      case Enum.find(socket.assigns.user_rows, &(to_string(&1["userId"]) == user_id)) do
-        nil ->
-          {:noreply,
-           assign(socket, user_feedback: Feedback.error(:resource_not_found, "找不到指定用户"))}
-
-        user ->
-          user_form =
-            Support.empty_user_form()
-            |> Map.merge(user)
-            |> Map.put("enabled", user["status"] in [1, "1", true])
-            |> Map.put(
-              "roleCodes",
-              Enum.join(user["roles"] || user["roleCodes"] || List.wrap(user["roleKey"]), ",")
-            )
-            |> Map.put("roleCodesDirty", false)
-
-          {:noreply,
-           assign(socket,
-             user_form: user_form,
-             user_feedback: nil,
-             active_modal: "user"
-           )}
-      end
-    else
-      {:noreply, socket}
-    end
-  end
+  def handle_event("edit-user", %{"user-id" => user_id}, socket),
+    do: ScopedDetails.edit_user(socket, user_id)
 
   def handle_event("save-user", params, socket) do
     if user_creation_role_directory_unavailable?(params, socket) do
