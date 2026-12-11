@@ -18,6 +18,7 @@ defmodule KeystonePhoenix.User do
   alias KeystonePhoenix.Role
   alias KeystonePhoenix.User.Authorization
   alias KeystonePhoenix.User.Presentation
+  alias KeystonePhoenix.User.RoleChange
   alias KeystonePhoenix.User.RoleMembership
   alias KeystonePhoenix.User.SysUser
 
@@ -107,18 +108,18 @@ defmodule KeystonePhoenix.User do
   def create_user(attrs, options)
 
   def create_user(attrs, options) when is_map(attrs) and is_list(options) do
-    with :ok <- Authorization.authorize_create(attrs, options) do
-      do_create_user(attrs, Authorization.actor_id(options))
+    with {:ok, intent} <- RoleChange.parse(attrs, :create),
+         :ok <- Authorization.authorize_create(attrs, options, intent) do
+      do_create_user(attrs, Authorization.actor_id(options), intent)
     end
   end
 
   def create_user(_attrs, _options), do: {:error, :authorization_required}
 
-  defp do_create_user(attrs, actor_id) when is_map(attrs) do
-    role_input = role_input(attrs)
+  defp do_create_user(attrs, actor_id, intent) do
     attrs = normalize_attrs(attrs)
 
-    with {:ok, attrs, role_ids} <- resolve_role_input(attrs, role_input, :create),
+    with {:ok, attrs, role_ids} <- RoleChange.resolve(attrs, intent),
          :ok <- validate_relations(attrs) do
       %SysUser{}
       |> SysUser.create_changeset(attrs)
@@ -133,28 +134,19 @@ defmodule KeystonePhoenix.User do
   def update_user(id, attrs, options)
 
   def update_user(id, attrs, options) when is_map(attrs) and is_list(options) do
-    with :ok <- Authorization.authorize_update(id, attrs, options) do
-      do_update_user(id, attrs, Authorization.actor_id(options))
+    with {:ok, intent} <- RoleChange.parse(attrs, :update),
+         :ok <- Authorization.authorize_update(id, attrs, options, intent) do
+      do_update_user(id, attrs, Authorization.actor_id(options), intent)
     end
   end
 
   def update_user(_id, _attrs, _options), do: {:error, :authorization_required}
 
-  defp do_update_user(id, attrs, actor_id) when is_map(attrs) do
-    with {:ok, user} <- get_user(id) do
-      role_input = role_input(attrs)
-      attrs = normalize_attrs(attrs)
-
-      case resolve_role_input(attrs, role_input, :update) do
-        {:ok, attrs, role_ids} ->
-          case validate_relations(attrs) do
-            :ok -> update_user_record(user, attrs, role_ids, actor_id)
-            error -> error
-          end
-
-        error ->
-          error
-      end
+  defp do_update_user(id, attrs, actor_id, intent \\ :preserve) when is_map(attrs) do
+    with {:ok, user} <- get_user(id),
+         {:ok, attrs, role_ids} <- RoleChange.resolve(normalize_attrs(attrs), intent),
+         :ok <- validate_relations(attrs) do
+      update_user_record(user, attrs, role_ids, actor_id)
     end
   end
 
@@ -169,42 +161,6 @@ defmodule KeystonePhoenix.User do
 
       error ->
         error
-    end
-  end
-
-  defp role_input(attrs) do
-    cond do
-      Map.has_key?(attrs, "roleCodes") -> {:present, Map.get(attrs, "roleCodes")}
-      Map.has_key?(attrs, :role_codes) -> {:present, Map.get(attrs, :role_codes)}
-      true -> :absent
-    end
-  end
-
-  defp resolve_role_input(attrs, :absent, :create),
-    do: {:ok, attrs, if(is_binary(attrs[:role_id]), do: [attrs[:role_id]], else: [])}
-
-  defp resolve_role_input(attrs, :absent, :update) do
-    if Map.has_key?(attrs, :role_id),
-      do: {:ok, attrs, if(is_binary(attrs[:role_id]), do: [attrs[:role_id]], else: [])},
-      else: {:ok, attrs, :preserve}
-  end
-
-  defp resolve_role_input(attrs, {:present, nil}, :update), do: {:ok, attrs, :preserve}
-
-  defp resolve_role_input(attrs, {:present, value}, _mode) do
-    codes =
-      value
-      |> case do
-        values when is_list(values) -> values
-        binary when is_binary(binary) -> String.split(binary, ",", trim: true)
-        _ -> []
-      end
-      |> Enum.map(&String.trim(to_string(&1)))
-      |> Enum.reject(&(&1 == ""))
-      |> Enum.uniq()
-
-    with {:ok, role_ids} <- RoleMembership.resolve_role_codes(codes) do
-      {:ok, Map.put(attrs, :role_id, List.first(role_ids)), role_ids}
     end
   end
 

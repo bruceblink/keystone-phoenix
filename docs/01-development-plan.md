@@ -52,7 +52,7 @@ Render 部署不属于 1.0.0 发布范围。此前的临时 Render 服务因外�
 - **KP-019，P2，S7：高风险审计持久性。** [OperationEvent](../lib/keystone_phoenix/log/operation_event.ex)。后台审计可能丢失，已确认设计风险；高风险安全操作采用事务记录或 Transactional Outbox，验证故障、幂等和恢复。
 - **KP-020，P2，S6：文件生命周期和 Excel 资源预算。** [Upload](../lib/keystone_phoenix/upload.ex)、[Excel](../lib/keystone_phoenix/excel.ex)。头像路径映射问题已确认；解压、行列和内存压力待实验。统一路径/所有权、清理、资源预算和有界导入导出。
 
-### S0｜现有 PR 收敛（进行中）
+### S0｜现有 PR 收敛（已验收）
 
 - [x] 核验当前主线、正式版本及主线 CI。
 - [x] PR #8 同步最新主线，完整 CI 527 + 214 项通过，默认覆盖率 61.50%。
@@ -61,16 +61,18 @@ Render 部署不属于 1.0.0 发布范围。此前的临时 Render 服务因外�
 - [x] PR #9 按真实 Formatter 差异修复测试格式，并同步 PR #8 合并后的主线；两项变更源码无重叠。新增并发测试仍须真实执行。
 - [x] PR #9 精确 head `e7154105370ed49a424dee0e4e883e1b0e360022` 的 [CI 48684825731](https://github.com/bruceblink/keystone-phoenix/actions/runs/48684825731) 成功：529 项默认测试（含两项新增独立 PostgreSQL 连接锁等待测试）、214 项集成测试通过，默认覆盖率 61.54%；安全审计、严格编译、格式、源码行数和 JS 门禁均通过。
 - [x] PR #9 已 Squash 合并，合并提交 `e8e8d4fa6759b51c1c80dcc233da330c146cb48a`；确认源分支删除，远端仅剩 main，无开放 PR。
-- [ ] PR #9 合并后的 [主线 CI 48688407786](https://github.com/bruceblink/keystone-phoenix/actions/runs/48688407786) 复验及部署核验尚未确认成功；S0 仍为进行中，禁止提前标记 S0 通过。
+- [x] PR #9 合并后的 [主线 CI 48688407786](https://github.com/bruceblink/keystone-phoenix/actions/runs/48688407786) 完整复验成功，529 项默认测试、214 项集成测试通过，默认覆盖率 61.49%，Fly.io 部署成功；S0 退出门禁满足。后续主线仅增加验收文档。
 
 退出门禁：两个 PR 均完成实际验收与合并；没有未解决的实质缺陷。记录独立连接竞争测试和主线实际证据。
 
-### S1｜授权安全边界（P0 优先，待开发）
+### S1｜授权安全边界（P0 优先，进行中）
 
 - [ ] S1.1 / KP-008：统一角色变更意图。区分 absent、preserve、replace、clear，支持规范角色编码列表/字符串和兼容 UUID；无 role:assign 时拒绝任何实际关联变更，包括清空。输入格式错误不得解释为清空。三入口同一授权结果，数据库写入失败不改变关系。
 - [ ] S1.2 / KP-009：删除 LiveView 无主体管理员读取旁路；所有受保护查询、详情、分页、导出及异步加载携带主体和资源范围。校验受限 permission:manage 与全域管理员。
 - [ ] S1.3 / KP-013：首选与非首选管理员角色保护一致；批量删除原子回滚。
 - [ ] S1.4 / KP-015：统一关联查询的成功空集和故障语义；失败不能触发兼容权限回退，区分 deny 与 unavailable。
+
+S1.1 本轮实施：领域层 RoleChange 解析一次，授权与实际写入共享 intent；更新时显式替换或清空一律要求 role:assign（即使值未变化），创建无角色账号不增加权限要求。roleCodes null 或缺省保持更新语义；存在 roleCodes 时优先于旧 roleId，保留时不写入旧字段。兼容空字符串与表单空值清空，拒绝非字符串数组元素、非法类型。REST、LiveView 和导入复用领域授权；新增回归以实际 CI 为准，未验收前不勾选 S1.1。
 
 退出门禁：无角色分配权限主体不能改变关联；REST、LiveView、领域服务受限主体的数据范围一致；正向授权、非法输入、存储故障、批量回滚均有真实回归。
 
