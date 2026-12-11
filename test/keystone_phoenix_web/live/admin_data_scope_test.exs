@@ -10,6 +10,7 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
   alias KeystonePhoenix.User
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport
+  alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.LoginLive
 
   setup do
@@ -120,6 +121,66 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
     assert expired.assigns.pending_admin_jobs == %{}
     assert expired.assigns.job_rows == []
     assert expired.assigns.job_log_rows == []
+  end
+
+  test "cached user details are reloaded and discarded after a department change", %{conn: conn} do
+    {actor, role} = create_scoped_user()
+    Repo.update!(Ecto.Changeset.change(role, data_scope: "DEPARTMENT"))
+    {_inside, outside} = insert_test_departments()
+    {:ok, target} = create_user(%{"dept_id" => actor.dept_id})
+
+    grant(role, ~w(permission:manage user:read user:update))
+
+    {:ok, view, _html} = login_view(conn, actor)
+    render_click(view, "show-panel", %{"panel" => "users"})
+    assert Enum.any?(live_socket(view).assigns.user_rows, &(&1["userId"] == target.user_id))
+
+    target = Repo.update!(Ecto.Changeset.change(target, nickname: "最新资料"))
+    render_click(view, "edit-user", %{"user-id" => target.user_id})
+    assert live_socket(view).assigns.user_form["nickname"] == "最新资料"
+
+    Repo.update!(Ecto.Changeset.change(target, dept_id: outside.dept_id))
+    render_click(view, "edit-user", %{"user-id" => target.user_id})
+    assigns = live_socket(view).assigns
+
+    assert assigns.active_modal == nil
+    assert assigns.user_form == AdminSupport.empty_user_form()
+    refute Enum.any?(assigns.user_rows, &(&1["userId"] == target.user_id))
+    assert Feedback.code(assigns.user_feedback) == "resource_not_found"
+    assert authenticated?(assigns)
+  end
+
+  test "cached department details are discarded after a subtree move", %{conn: conn} do
+    {actor, role} = create_scoped_user()
+    Repo.update!(Ecto.Changeset.change(role, data_scope: "DEPARTMENT_AND_CHILDREN"))
+    {child, outside} = insert_test_departments()
+
+    child =
+      Repo.update!(
+        Ecto.Changeset.change(child, parent_id: actor.dept_id, ancestors: actor.dept_id)
+      )
+
+    grant(role, ~w(permission:manage department:read department:update))
+
+    {:ok, view, _html} = login_view(conn, actor)
+    render_click(view, "show-panel", %{"panel" => "depts"})
+    assert Enum.any?(live_socket(view).assigns.dept_rows, &(&1["deptId"] == child.dept_id))
+
+    render_click(view, "edit-dept", %{"dept-id" => child.dept_id})
+    assert live_socket(view).assigns.dept_form["deptId"] == child.dept_id
+
+    Repo.update!(
+      Ecto.Changeset.change(child, parent_id: outside.dept_id, ancestors: outside.dept_id)
+    )
+
+    render_click(view, "edit-dept", %{"dept-id" => child.dept_id})
+    assigns = live_socket(view).assigns
+
+    assert assigns.active_modal == nil
+    assert assigns.dept_form == AdminSupport.empty_dept_form()
+    refute Enum.any?(assigns.dept_rows, &(&1["deptId"] == child.dept_id))
+    assert Feedback.code(assigns.dept_feedback) == "resource_not_found"
+    assert authenticated?(assigns)
   end
 
   defp grant(role, codes) do

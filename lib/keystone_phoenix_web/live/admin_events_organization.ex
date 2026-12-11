@@ -8,6 +8,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationExport
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationPosts
+  alias KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenu
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleBulk
@@ -46,25 +47,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
     end
   end
 
-  def handle_event("edit-dept", %{"dept-id" => dept_id}, socket) do
-    if Support.permission_socket?(socket, "department:update") do
-      case Enum.find(socket.assigns.dept_rows, &(to_string(&1["deptId"]) == dept_id)) do
-        nil ->
-          {:noreply,
-           assign(socket, dept_feedback: Feedback.error(:resource_not_found, "找不到指定部门"))}
-
-        dept ->
-          {:noreply,
-           assign(socket,
-             dept_form: Map.merge(Support.empty_dept_form(), dept),
-             dept_feedback: nil,
-             active_modal: "dept"
-           )}
-      end
-    else
-      {:noreply, socket}
-    end
-  end
+  def handle_event("edit-dept", %{"dept-id" => dept_id}, socket),
+    do: ScopedDetails.edit_department(socket, dept_id)
 
   def handle_event("save-dept", params, socket) do
     if Support.permission_socket?(socket, "department:create") or
