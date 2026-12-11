@@ -293,6 +293,9 @@ defmodule KeystonePhoenix.User do
 
   def user_maps(_users), do: []
 
+  def user_maps(users, actor) when is_list(users) and is_map(actor),
+    do: Presentation.user_maps(users, actor)
+
   @doc "Maps one user with the related display names required by profile and login responses."
   def user_to_map_with_relations(user),
     do: Presentation.user_to_map_with_relations(user)

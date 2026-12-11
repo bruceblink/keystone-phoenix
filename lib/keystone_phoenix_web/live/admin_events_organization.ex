@@ -5,7 +5,6 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
   alias KeystonePhoenix.Menu
   alias KeystonePhoenix.Post
   alias KeystonePhoenix.Role
-  alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationExport
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationPosts
   alias KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails
@@ -334,8 +333,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
       case Enum.find(socket.assigns.role_rows, &(to_string(&1["roleId"]) == role_id)) do
         nil ->
           {:noreply,
-           assign(socket,
-             role_user_feedback: Feedback.error(:resource_not_found, "找不到指定角色")
+           OrganizationRoleSelection.role_users_failed(
+             socket,
+             role_id,
+             "",
+             :not_found,
+             "找不到指定角色"
            )}
 
         role ->
@@ -359,6 +362,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
                    allocated: users.allocated.total,
                    unallocated: users.unallocated.total
                  },
+                 role_feedback: nil,
                  role_user_feedback: nil
                )}
 
@@ -373,7 +377,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
           end
       end
     else
-      {:noreply, socket}
+      {:noreply,
+       OrganizationRoleSelection.role_users_failed(socket, role_id, "", :permission_denied)}
     end
   end
 

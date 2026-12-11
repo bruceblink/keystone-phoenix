@@ -488,7 +488,7 @@ defmodule KeystonePhoenix.Role do
       # 默认模式保持旧用户映射；控制器继续将结果转换成完整 ID 数组。
       query
       |> Pagination.page_rows(params, :user_id)
-      |> Map.update!(:rows, &User.user_maps/1)
+      |> Map.update!(:rows, &User.user_maps(&1, actor || %{}))
     end
   end
 
