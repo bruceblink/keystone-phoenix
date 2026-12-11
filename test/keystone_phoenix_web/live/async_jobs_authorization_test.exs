@@ -30,6 +30,35 @@ defmodule KeystonePhoenixWeb.Live.AsyncJobsAuthorizationTest do
     assert {:noreply, ^result} = AsyncJobs.handle_info(request, own_job.job_id, :ok, result)
   end
 
+  test "completion without an open detail refreshes only the completed job logs" do
+    owner = create_user()
+    other = create_user()
+    completed = create_job(owner, "completed")
+    another = create_job(owner, "another")
+    foreign = create_job(other, "foreign")
+
+    assert :ok = Runner.record_skip(completed, 2, "completed run")
+    assert :ok = Runner.record_skip(another, 2, "another run")
+    assert :ok = Runner.record_skip(foreign, 2, "foreign run")
+
+    request = make_ref()
+
+    socket =
+      owner
+      |> completion_socket(completed.job_id, request, "OWNER")
+      |> Phoenix.Component.assign(selected_job_id: nil, selected_job: nil)
+
+    assert {:noreply, result} = AsyncJobs.handle_info(request, completed.job_id, :ok, socket)
+
+    assert result.assigns.job_total == 2
+    assert result.assigns.job_log_total == 1
+    assert Enum.map(result.assigns.job_log_rows, & &1["jobId"]) == [completed.job_id]
+    assert result.assigns.selected_job_id == nil
+    assert result.assigns.selected_job == nil
+    assert result.assigns.job_log_loaded_page == nil
+    assert result.assigns.job_feedback == "任务已执行并写入运行日志"
+  end
+
   test "an unregistered or mismatched completion cannot update another login" do
     owner = create_user()
     job_id = Identity.v7()

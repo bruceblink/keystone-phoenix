@@ -37,7 +37,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs do
       socket
       |> assign(job_feedback: feedback)
       |> refresh_jobs()
-      |> refresh_selected_job()
+      |> refresh_selected_job(job_id)
 
     {:noreply, socket}
   end
@@ -72,7 +72,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs do
     end
   end
 
-  defp refresh_selected_job(socket) do
+  defp refresh_selected_job(socket, completed_job_id) do
     case socket.assigns[:selected_job_id] do
       job_id when is_binary(job_id) and job_id != "" ->
         page = get_in(socket.assigns, [:page_nums, "job-logs"]) || 1
@@ -99,7 +99,31 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs do
         end
 
       _ ->
-        assign(socket, job_log_rows: [], job_log_total: 0, job_log_loaded_page: nil)
+        refresh_completed_job_logs(socket, completed_job_id)
+    end
+  end
+
+  # 未打开详情时保留任务完成自动刷新行为，但只读取本次任务的授权日志。
+  defp refresh_completed_job_logs(socket, job_id) do
+    size = get_in(socket.assigns, [:page_sizes, "job-logs"]) || 50
+    params = %{"jobId" => job_id, "pageNum" => 1, "pageSize" => size}
+
+    with {:ok, _job} <- read_job(socket, job_id),
+         {:ok, logs} <- AdminReadSupport.job_logs_page(socket, params) do
+      assign(socket,
+        job_log_rows: logs.rows,
+        job_log_total: logs.total,
+        job_log_loaded_page: nil,
+        job_log_feedback: nil
+      )
+    else
+      {:error, reason} ->
+        assign(socket,
+          job_log_rows: [],
+          job_log_total: 0,
+          job_log_loaded_page: nil,
+          job_log_feedback: Support.read_error_feedback(reason, "任务日志读取失败，请重试")
+        )
     end
   end
 
