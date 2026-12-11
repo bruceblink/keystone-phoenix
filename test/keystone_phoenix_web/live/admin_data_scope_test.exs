@@ -224,7 +224,9 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
     assert authenticated?(assigns)
   end
 
-  test "global detail reads require the domain resource scope even with cached rows", %{conn: conn} do
+  test "global detail reads require the domain resource scope even with cached rows", %{
+    conn: conn
+  } do
     {actor, role} = create_scoped_user()
     Repo.update!(Ecto.Changeset.change(role, data_scope: "SELF"))
 

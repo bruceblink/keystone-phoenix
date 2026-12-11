@@ -8,22 +8,27 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails do
 
   # Static dispatch only: event parameters never choose a module or function.
   @resources %{
-    notice: {:notice_rows, "noticeId", :notice_form, :notice_feedback, :notice_total,
-             :selected_notice_ids, "公告", Notice, :get_notice, :notice_to_map, :empty_notice_form},
-    config: {:config_rows, "configId", :config_form, :config_feedback, :config_total,
-             nil, "配置", Config, :get_config, :config_to_map, :empty_config_form},
-    post: {:post_rows, "postId", :post_form, :post_feedback, :post_total,
-           :selected_post_ids, "岗位", Post, :get_post, :post_to_map, :empty_post_form},
-    dict_type: {:dict_type_rows, "dictId", :dict_type_form, :dict_feedback, nil,
-                nil, "字典类型", Dictionary, :get_dict_type, :dict_type_to_map,
-                :empty_dict_type_form},
-    dict_data: {:dict_data_rows, "dictCode", :dict_data_form, :dict_feedback, :dict_data_total,
-                nil, "字典数据", Dictionary, :get_dict_data, :dict_data_to_map,
-                :empty_dict_data_form},
-    role: {:role_rows, "roleId", :role_form, :role_feedback, :role_total,
-           :selected_role_ids, "角色", Role, :get_role, :role_to_map, :empty_role_form},
-    menu: {:menu_rows, "menuId", :menu_form, :menu_feedback, nil,
-           nil, "菜单", Menu, :get_menu, :menu_to_map, :empty_menu_form}
+    notice:
+      {:notice_rows, "noticeId", :notice_form, :notice_feedback, :notice_total,
+       :selected_notice_ids, "公告", Notice, :get_notice, :notice_to_map, :empty_notice_form},
+    config:
+      {:config_rows, "configId", :config_form, :config_feedback, :config_total, nil, "配置", Config,
+       :get_config, :config_to_map, :empty_config_form},
+    post:
+      {:post_rows, "postId", :post_form, :post_feedback, :post_total, :selected_post_ids, "岗位",
+       Post, :get_post, :post_to_map, :empty_post_form},
+    dict_type:
+      {:dict_type_rows, "dictId", :dict_type_form, :dict_feedback, nil, nil, "字典类型", Dictionary,
+       :get_dict_type, :dict_type_to_map, :empty_dict_type_form},
+    dict_data:
+      {:dict_data_rows, "dictCode", :dict_data_form, :dict_feedback, :dict_data_total, nil,
+       "字典数据", Dictionary, :get_dict_data, :dict_data_to_map, :empty_dict_data_form},
+    role:
+      {:role_rows, "roleId", :role_form, :role_feedback, :role_total, :selected_role_ids, "角色",
+       Role, :get_role, :role_to_map, :empty_role_form},
+    menu:
+      {:menu_rows, "menuId", :menu_form, :menu_feedback, nil, nil, "菜单", Menu, :get_menu,
+       :menu_to_map, :empty_menu_form}
   }
 
   @doc "A cached row identifies the target only; content comes from the authorized domain query."
