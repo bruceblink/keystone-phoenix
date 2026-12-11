@@ -4,11 +4,13 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
   import Phoenix.LiveViewTest
   import KeystonePhoenixWeb.LiveAuthenticationTestSupport
 
+  alias KeystonePhoenix.Auth.Session
   alias KeystonePhoenix.Authz.{PolicyCache, SysPermission, SysRolePermission}
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.User
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport
+  alias KeystonePhoenixWeb.LoginLive
 
   setup do
     ensure_captcha_config()
@@ -91,6 +93,33 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
     assert {:error, :permission_denied} = AdminReadSupport.configs(socket)
     assert {:error, :permission_denied} = AdminReadSupport.role_users(role.role_id, socket, 8)
     assert socket.assigns.active_panel == "profile"
+  end
+
+  test "job completion validates the live session before reading results", %{conn: conn} do
+    {actor, role} = create_scoped_user()
+    grant(role, ["job:read"])
+
+    {:ok, view, _html} = login_view(conn, actor)
+    render_async(view)
+    request = make_ref()
+    job_id = KeystonePhoenix.Identity.v7()
+
+    socket =
+      Phoenix.Component.assign(live_socket(view), pending_admin_jobs: %{request => job_id})
+
+    # 未登记消息不能触发当前登录的重新认证或修改页面状态。
+    assert {:noreply, ^socket} =
+             LoginLive.handle_info({:admin_job_finished, make_ref(), job_id, :ok}, socket)
+
+    assert :ok = Session.revoke_account(actor.user_id)
+
+    assert {:noreply, expired} =
+             LoginLive.handle_info({:admin_job_finished, request, job_id, :ok}, socket)
+
+    assert authentication_cleared?(expired.assigns)
+    assert expired.assigns.pending_admin_jobs == %{}
+    assert expired.assigns.job_rows == []
+    assert expired.assigns.job_log_rows == []
   end
 
   defp grant(role, codes) do

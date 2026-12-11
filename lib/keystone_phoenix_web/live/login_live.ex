@@ -303,8 +303,27 @@ defmodule KeystonePhoenixWeb.LoginLive do
     do: LoginNotifications.handle_async(name, result, socket)
 
   @impl true
-  def handle_info({:admin_job_finished, request, job_id, result}, socket),
-    do: KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs.handle_info(request, job_id, result, socket)
+  def handle_info({:admin_job_finished, request, job_id, result}, socket) do
+    # 忽略其他登录和已消费的请求；当前请求还须通过实时会话校验。
+    case Map.fetch(socket.assigns[:pending_admin_jobs] || %{}, request) do
+      {:ok, ^job_id} ->
+        case Authentication.guard_callback(socket) do
+          {:cont, socket} ->
+            KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs.handle_info(
+              request,
+              job_id,
+              result,
+              socket
+            )
+
+          {:halt, socket} ->
+            {:noreply, socket}
+        end
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
 
   def handle_info({:api_key_expiry_tick, _token} = message, socket),
     do: SecurityEvents.handle_info(message, socket)
