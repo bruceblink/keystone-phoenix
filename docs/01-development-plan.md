@@ -12,7 +12,124 @@
 
 Render 部署不属于 1.0.0 发布范围。此前的临时 Render 服务因外部 Neon 连接失败未上线，相关 Blueprint 已从仓库移除。
 
-## 当前路线（2026-11-29）
+## 当前执行路线（2026-12-11，S0—S7）
+
+本节是 2026-12-11 代码审查后的唯一现行开发顺序。取代历史 K0—K5 的执行优先级，但保留原有跨项目接口契约、验收义务和历史证据。S0—S7 是开发阶段，不是 Release 版本号。版本号、Tag、历史 Release 及发布工作流不作为本轮研发的前置条件，不擅自修改或重复发布。
+
+### 审查基线和证据边界
+
+- 审查主线：[`e5c089ba5c80d046d1bc40f3f53c00c2476d3c91`](https://github.com/bruceblink/keystone-phoenix/commit/e5c089ba5c80d046d1bc40f3f53c00c2476d3c91)。
+- 正式发布基线：[v1.1.5](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.5)，[发布 CI](https://github.com/bruceblink/keystone-phoenix/actions/runs/48663595311) 成功。
+- 主线 [CI 48666534743](https://github.com/bruceblink/keystone-phoenix/actions/runs/48666534743)：默认测试 523 项、集成测试 214 项通过；默认测试覆盖率 61.44%；Hex 审计、严格编译、格式、源码行数、JS 测试及 Fly.io 部署通过。
+- [PR #8](https://github.com/bruceblink/keystone-phoenix/pull/8) 多角色快照：head `1c5fb23398520efe273252d27beeeea0bd662a90`，[CI 48681602330](https://github.com/bruceblink/keystone-phoenix/actions/runs/48681602330) 成功，527 项默认测试、214 项集成测试通过，默认覆盖率 61.50%；审查时尚未合并。
+- [PR #9](https://github.com/bruceblink/keystone-phoenix/pull/9) 会话到期竞争：head `8fb6cac5cd773650d19e677c90edfddf52f918da`，[CI 48682084693](https://github.com/bruceblink/keystone-phoenix/actions/runs/48682084693) 未通过格式门禁，尚无新增并发用例的真实结果。
+- 审查读取完整 Git 文件树（553 个文件）、关键源码、架构规范和 CI 日志；并非逐行安全审计、渗透测试或生产认证。已确认的静态缺陷、待复现风险、已实现、已合并、已验收必须分别记录。
+
+### 约束与验收规则
+
+1. 保留 Elixir 1.20、Erlang/OTP 29、Phoenix、LiveView、PostgreSQL 18、ETS 可重建本地缓存；不重新引入 Redis，不进行微服务拆分或全量重写。
+2. REST、LiveView 与领域服务使用相同的认证主体、权限、数据范围、敏感操作策略及业务错误码；管理员能力不得替代资源范围。Native 继续维护接口兼容，不新增 Native 业务功能。
+3. ForgeLab 只使用 Keystone 身份与授权服务；保持浏览器本地实验边界。支付和远程实验执行不在本路线范围。
+4. 保留所有源码文件不超过 600 行、严格编译、格式、JS、默认测试覆盖率至少 60%、完整集成测试和锁定依赖安全审计门禁。文档类变更不触发 CI；纯文档 PR 检查 diff、链接、结构和事实准确性。不得把跳过文档 CI 表述为代码测试成功。
+5. 代码 PR 应先复现或定义明确回归条件，再执行最小修复。合并前核对精确 head、当前 main、完整 CI 和未解决的审查意见；基线代码或依赖变化必须重新验收。只有文档变化时可复用相同非文档文件树的 CI 证据，并记录等价性。优先 Rebase；包含已验证合并提交且不适合 Rebase 时使用 Squash。合并后核验远端源分支已删除、主线 CI 和实际部署结果。
+6. 同一文件和功能不得存在并行写入者。与现有 GitHub 项目维护任务协调；不覆盖其他执行者的提交，不修改发布交接。未通过的测试不能跳过、固定种子掩盖或降低断言。
+7. 只在实际证据齐备后勾选验收项。独立 PostgreSQL 连接、真实浏览器、外部 IdP、硬件 Passkey、生产代理链及恢复实验均须按实际执行环境记录，不能以静态审查或单元测试替代。
+8. 先完成 S0，再依 S1—S7 顺序推进。安全阻塞优先；独立准备可以提前进行，但不能以新任务掩盖未验收前置任务。每轮更新本节状态及证据，历史章节只用于追溯。
+
+### 审查问题登记（KP-008—KP-020）
+
+- **KP-008，P0，S1：角色分配权限与写入解释不一致。** [PolicyStore](../lib/keystone_phoenix/authz/policy_store.ex)、[User.Authorization](../lib/keystone_phoenix/user/authorization.ex)、[User](../lib/keystone_phoenix/user.ex)、[NativeContract](../lib/keystone_phoenix_web/native_contract.ex)。已确认字符串角色编码和清空语义与 UUID/列表检查不一致；外部端到端越权影响待复现。统一角色变更意图、规范化和授权，所有实际关联变更须有 role:assign。
+- **KP-009，P0，S1：LiveView 管理员无范围读取。** [AdminSupport](../lib/keystone_phoenix_web/live/admin_support.ex)、[AdminReadSupport](../lib/keystone_phoenix_web/live/admin_read_support.ex)、[LoginEvents](../lib/keystone_phoenix_web/live/login_events.ex)。已确认部分读取按 admin_socket? 走无主体查询；使用统一动作权限和数据范围，保留真实全域管理员能力，验证受限管理员跨入口一致性。
+- **KP-010，P1，S2：权限版本并发更新。** [User](../lib/keystone_phoenix/user.ex)。已确认基于旧版本加一且部门变化未明确纳入；数据库原子递增、用户行锁及单调版本，验证两个独立事务及旧令牌失效。
+- **KP-011，P1，S2：会话撤销事务和错误语义。** [Session](../lib/keystone_phoenix/auth/session.ex)。已确认部分撤销非原子、吞掉错误或在账号提交后处理；统一事务、锁序、回滚与失败响应，撤销会话及刷新族必须可证明。
+- **KP-012，P1，S0/S2：刷新和浏览器恢复到期竞争。** [Session](../lib/keystone_phoenix/auth/session.ex)、[BrowserSession](../lib/keystone_phoenix/auth/browser_session.ex)。PR #9 未验收；锁后和签发/写入边界重新检查时钟、JWT、数据库空闲和绝对期限，保留重用策略。
+- **KP-013，P1，S1：多角色管理员保护。** [User](../lib/keystone_phoenix/user.ex)。已确认仅首选 role_id 判断保护；检查真实关联集合及批量事务，覆盖非首选管理员角色、撤销和删除。
+- **KP-014，P1，S4：ForgeLab 会话注销跨站请求风险。** [ForgeLabSessionController](../lib/keystone_phoenix_web/controllers/forgelab_session_controller.ex)。GET 修改会话且来源参数不等于请求来源；浏览器复现待完成，读写分离，状态修改使用 CSRF/来源保护，保持已登记 origin 和 postMessage 精确目标。
+- **KP-015，P1，S1：角色关联存储故障回退旧权限。** [Principal](../lib/keystone_phoenix/authz/principal.ex)、[RoleAccess](../lib/keystone_phoenix/menu/role_access.ex)、[Authz](../lib/keystone_phoenix/authz.ex)。已确认异常与真实空集合混淆；故障时默认拒绝并保留 unavailable 语义，仅在合法兼容条件下回退。
+- **KP-016，P1，S3：敏感操作策略分散。** REST 和 LiveView 各自维护 MFA 清单；差异矩阵待专项验收。统一权限、范围、凭据类型、MFA 条件、近期认证期限和错误码。
+- **KP-017，P2，S6：用户展示 N+1 查询。** [Presentation](../lib/keystone_phoenix/user/presentation.ex)。已确认重复角色和逐用户关联查询；先测量查询数量/延迟，再批量加载及映射，保持顺序、分页和 DTO。
+- **KP-018，P2，S7：任务调度为单节点互斥。** [Scheduler](../lib/keystone_phoenix/job/scheduler.ex)、[Lock](../lib/keystone_phoenix/job/lock.ex)。当前为明确架构边界；多实例前设计 PostgreSQL 持久触发、执行权和恢复，不引入 Redis，不承诺无条件 exactly-once。
+- **KP-019，P2，S7：高风险审计持久性。** [OperationEvent](../lib/keystone_phoenix/log/operation_event.ex)。后台审计可能丢失，已确认设计风险；高风险安全操作采用事务记录或 Transactional Outbox，验证故障、幂等和恢复。
+- **KP-020，P2，S6：文件生命周期和 Excel 资源预算。** [Upload](../lib/keystone_phoenix/upload.ex)、[Excel](../lib/keystone_phoenix/excel.ex)。头像路径映射问题已确认；解压、行列和内存压力待实验。统一路径/所有权、清理、资源预算和有界导入导出。
+
+### S0｜现有 PR 收敛（进行中）
+
+- [x] 核验当前主线、正式版本及主线 CI。
+- [x] PR #8 同步最新主线，完整 CI 527 + 214 项通过，默认覆盖率 61.50%。
+- [ ] 合并 PR #8、删除源分支、记录主线 CI。
+- [ ] 修正 PR #9 格式错误，审查真实锁等待测试及失败回收，复用已验收依赖和源码基线。
+- [ ] PR #9 完整 CI、合并、源分支清理、主线复验。
+
+退出门禁：两个 PR 均完成实际验收与合并；没有未解决的实质缺陷。记录独立连接竞争测试和主线实际证据。
+
+### S1｜授权安全边界（P0 优先，待开发）
+
+- [ ] S1.1 / KP-008：统一角色变更意图。区分 absent、preserve、replace、clear，支持规范角色编码列表/字符串和兼容 UUID；无 role:assign 时拒绝任何实际关联变更，包括清空。输入格式错误不得解释为清空。三入口同一授权结果，数据库写入失败不改变关系。
+- [ ] S1.2 / KP-009：删除 LiveView 无主体管理员读取旁路；所有受保护查询、详情、分页、导出及异步加载携带主体和资源范围。校验受限 permission:manage 与全域管理员。
+- [ ] S1.3 / KP-013：首选与非首选管理员角色保护一致；批量删除原子回滚。
+- [ ] S1.4 / KP-015：统一关联查询的成功空集和故障语义；失败不能触发兼容权限回退，区分 deny 与 unavailable。
+
+退出门禁：无角色分配权限主体不能改变关联；REST、LiveView、领域服务受限主体的数据范围一致；正向授权、非法输入、存储故障、批量回滚均有真实回归。
+
+### S2｜会话与事务一致性（待开发）
+
+- [ ] S2.1 / KP-010：原子权限版本递增，角色、部门、账号状态、MFA 策略变化纳入统一版本机制；保持普通展示字段更新语义。
+- [ ] S2.2 / KP-011：账号停用、删除、MFA 策略变化和会话撤销在明确事务边界执行；统一用户 advisory lock、账号行锁、会话行锁及令牌族操作顺序，避免锁序反转。
+- [ ] S2.3 / KP-011：会话撤销与安全事件原子落库，成功/已撤销/不存在/存储故障语义明确。
+- [ ] S2.4 / KP-012：在 PR #9 基础上补齐并发刷新、注销、强制登录、密码重置、角色变化、到期与重用回归。
+
+退出门禁：独立 PostgreSQL 连接与可观察的锁竞争；旧令牌不复活，版本单调，失败回滚，存储故障不报告成功。记录并发顺序和实际断言，不仅依赖 sleep。
+
+### S3｜统一认证授权架构（待开发）
+
+- [ ] S3.1：统一 Principal 构建、规范角色来源、可信授权快照及当前版本。
+- [ ] S3.2：统一权限、资源和数据范围决策，保留权限并集契约与错误语义。
+- [ ] S3.3 / KP-016：统一敏感操作策略目录，生成 REST 与 LiveView 的权限、凭据类型、MFA 条件、近期认证和错误矩阵。
+- [ ] S3.4：清理无实际调用者的兼容分支，按领域小步迁移；异步结果按当前主体、会话、授权版本及请求身份隔离。
+
+退出门禁：三入口共享策略并通过正负矩阵，API Key 不进入人类认证、密码及 MFA 管理；异步迟到结果不能覆盖新会话或已撤销的授权。
+
+### S4｜ForgeLab 身份接入验收（待验收）
+
+- [ ] S4.1 / KP-014：安全注销、来源校验和 CSRF。
+- [ ] S4.2：真实浏览器完成登录、刷新、退出、Cookie、短期 access token 和精确 postMessage 来源。
+- [ ] S4.3：普通、付费、管理员、匿名、失效会话及撤销权限能力矩阵；权益以服务端计算为准。
+
+退出门禁：使用隔离账号验证 [ForgeLab](https://lab.likanug.top) 与 [Keystone](https://dash.likanug.top) 的真实浏览器链路；不得使用浏览器上报的 plan/entitlements 作为可信授权。保留 [12-forgelab-integration.md](12-forgelab-integration.md) 契约。支付接入不在本阶段范围。
+
+### S5｜管理页面业务闭环（待开发）
+
+- [ ] S5.1：用户管理：查询、分页、详情、编辑、角色分配、停用、删除、导入和导出。
+- [ ] S5.2：角色管理：权限/菜单绑定、数据范围、成员分配与批量操作。
+- [ ] S5.3：部门、岗位、菜单树：防环、状态、数据范围及错误恢复。
+- [ ] S5.4：配置、字典、通知：读写、分页和失败恢复。
+- [ ] S5.5：API Key：签发、批准范围、过期、轮换、撤销及 MFA。
+- [ ] S5.6：监控、在线会话、任务执行、审计查询和导出。
+
+退出门禁：按资源验证成功、拒绝、数据范围、加载/空态、网络/数据库故障、重复提交、编辑、批量、详情返回、刷新重试和窄屏。Native 与 admin-web 共享契约验收依 [09-native-phoenix-interface-acceptance-matrix.md](09-native-phoenix-interface-acceptance-matrix.md) 和 [10-admin-web-backend-interchangeability-acceptance.md](10-admin-web-backend-interchangeability-acceptance.md)；不把无头测试描述为可视浏览器验收。
+
+### S6｜性能与资源治理（待开发）
+
+- [ ] S6.1 / KP-017：测量并消除用户关联 N+1；控制 LiveView 重复鉴权查询。
+- [ ] S6.2：服务端分页、查询延迟、连接池、ETS 资源上限与过期清理。
+- [ ] S6.3 / KP-020：头像与上传文件生命周期、所有权和安全路径；失败补偿。
+- [ ] S6.4 / KP-020：Excel 解压大小、行列数、内存、执行时间和导出容量的明确预算。
+
+退出门禁：固定数据集、可复跑命令、查询次数/延迟/内存的前后对照，满足定义的容量和安全边界。不得用估算代替测量，不因性能优化扩大数据范围。
+
+### S7｜生产可靠性与安全验收（待验收）
+
+- [ ] S7.1：公网 OIDC、真实硬件 Passkey、生产 CSRF/Cookie/TLS/代理链与错误码。
+- [ ] S7.2：PostgreSQL 备份恢复、迁移、回滚、卷、重启、健康/readiness 和运行指标。
+- [ ] S7.3：多实例权限缓存失效、限流和认证恢复；当前单节点保持原边界。
+- [ ] S7.4 / KP-018：跨实例调度执行权、去重、节点崩溃及恢复的可重复实验。
+- [ ] S7.5 / KP-019：高风险审计事务性记录或 Outbox、故障注入和恢复证据。
+
+退出门禁：目标环境、独立数据、真实证据和明确故障恢复策略。多实例配置必须在实际验收后才能启用；保留单节点 Fly.io 配置，生产变更需按授权执行。发布任务独立管理。
+
+## 历史路线（2026-11-29，K0—K5，仅追溯）
+
+以下为原路线和历史状态，不再作为现行阶段顺序。对应关系：K0 → S0—S3/S6；K1 → S4；K2 → S7；K3 → S5；K4 → S1—S4/S7；K5 → 独立发布维护。
 
 当前基线是 `main` 提交 `64b9c05`。Phoenix 已完成 ForgeLab 权限目录、能力接口、登录会话 bridge、CORS 来源、生产主机限制、Fly readiness 检查、持久化卷配置和调度机器保持运行配置。ForgeLab 的正式入口是 `https://lab.likanug.top`，Keystone 正式入口是 `https://dash.likanug.top`。
 
@@ -25,9 +142,9 @@ Render 部署不属于 1.0.0 发布范围。此前的临时 Render 服务因外�
 | K4 | 安全与兼容收尾 | 完成公网 OIDC、浏览器/硬件 Passkey、CSRF/Cookie、TLS/代理链、多节点恢复、备份恢复和敏感错误码差异核查 | 在目标环境使用独立数据和真实浏览器完成检查，失败项有回退和修复记录 | 待验收 |
 | K5 | 发布维护 | 生成维护版本变更记录，验证镜像、迁移、health/readiness、备份和回滚 | 发布窗口检查通过，镜像与数据库迁移可重复执行，回滚边界明确 | 待执行 |
 
-后续执行顺序固定为 K1 生产端到端复核、K3 页面操作矩阵、K4 生产安全与恢复检查、K5 维护版本发布。支付系统写入 ForgeLab 付费权益前，必须先确定服务端权益记录、撤销时效和重复 webhook 处理规则；浏览器提交的 `plan` 和 `entitlements` 不作为可信来源。
+当时的后续执行顺序为 K1 生产端到端复核、K3 页面操作矩阵、K4 生产安全与恢复检查、K5 维护版本发布。支付系统写入 ForgeLab 付费权益前，必须先确定服务端权益记录、撤销时效和重复 webhook 处理规则；浏览器提交的 `plan` 和 `entitlements` 不作为可信来源。
 
-下方按日期排列的章节保留历史过程和证据。历史章节中的“待完成”只表示当时的状态，当前路线表是后续开发的执行入口。
+下方按日期排列的章节保留历史过程和证据。历史章节中的“待完成”只表示当时的状态，此历史路线已被上方 S0—S7 取代。
 
 ## 2026-12-09 维护版本 1.1.3
 
