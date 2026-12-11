@@ -135,7 +135,9 @@ defmodule KeystonePhoenix.Authz.PolicyStore do
     do: if(role_ids_present?(role_id), do: allowed?(principal, "role:assign"), else: true)
 
   defp role_ids_present?(values) when is_list(values), do: values != []
-  defp role_ids_present?(value), do: not is_nil(parse_uuid(value))
+  defp role_ids_present?(value) when is_binary(value), do: String.trim(value) != ""
+  defp role_ids_present?(nil), do: false
+  defp role_ids_present?(_value), do: true
 
   defp admin?(principal), do: Permission.admin?(principal)
 

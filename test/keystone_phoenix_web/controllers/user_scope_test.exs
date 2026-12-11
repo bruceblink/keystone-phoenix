@@ -380,6 +380,28 @@ defmodule KeystonePhoenixWeb.UserScopeTest do
 
     assert get_in(json_response(response, 403), ["error", "code"]) == "permission_denied"
     assert Repo.get!(SysUser, ctx.actor.user_id).role_id == ctx.role.role_id
+
+    for role_attrs <- [
+          %{"roleCodes" => elevated_role.role_key},
+          %{"roleCodes" => [elevated_role.role_key]},
+          %{"roleCodes" => []},
+          %{"roleId" => nil}
+        ] do
+      response = put(authorized(token), "/api/v1/users/#{ctx.actor.user_id}", role_attrs)
+      assert get_in(json_response(response, 403), ["error", "code"]) == "permission_denied"
+      assert Repo.get!(SysUser, ctx.actor.user_id).role_id == ctx.role.role_id
+    end
+
+    response =
+      post(authorized(token), "/api/v1/users", %{
+        "username" => unique("unauthorized_role_codes"),
+        "displayName" => "不应创建",
+        "password" => "Strong!123",
+        "deptId" => ctx.child.dept_id,
+        "roleCodes" => elevated_role.role_key
+      })
+
+    assert get_in(json_response(response, 403), ["error", "code"]) == "permission_denied"
   end
 
   test "inactive or missing roles expose no users, while administrator access remains unchanged",

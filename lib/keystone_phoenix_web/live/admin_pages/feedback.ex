@@ -70,7 +70,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Feedback do
        do: :resource_conflict
 
   defp code_for_reason(reason)
-       when reason in [:permission_denied],
+       when reason in [:permission_denied, :role_assignment_forbidden],
        do: :permission_denied
 
   defp code_for_reason(reason)
@@ -142,6 +142,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Feedback do
   defp message_for_reason(:type_not_allowed), do: "头像文件类型不支持"
   defp message_for_reason(:storage_error), do: "头像文件保存失败"
   defp message_for_reason(:permission_denied), do: "没有操作权限"
+  defp message_for_reason(:role_assignment_forbidden), do: "没有角色分配权限"
   defp message_for_reason(:data_scope_denied), do: "没有数据权限"
   defp message_for_reason(:already_logged_in), do: "该账号已经登录"
   defp message_for_reason(:login_limiter_unavailable), do: "登录限流服务暂不可用"

@@ -59,7 +59,6 @@ defmodule KeystonePhoenixWeb.UserController do
   alias KeystonePhoenix.Department
   alias KeystonePhoenix.Excel
   alias KeystonePhoenix.Post
-  alias KeystonePhoenix.Authz
   alias KeystonePhoenix.Role
   alias KeystonePhoenix.User
   alias KeystonePhoenix.User.PasswordPolicy
@@ -111,7 +110,6 @@ defmodule KeystonePhoenixWeb.UserController do
   @doc "Creates a local user."
   def create(conn, params) do
     with {:ok, attrs} <- native_user_params(params),
-         true <- Authz.role_assignment_allowed?(conn.assigns.current_user, role_id_param(attrs)),
          :ok <- validate_create_identity(params),
          {:ok, user} <-
            User.create_user(attrs,
@@ -122,32 +120,23 @@ defmodule KeystonePhoenixWeb.UserController do
            ) do
       conn |> put_status(:created) |> json(ApiResponse.ok(native_user(user)))
     else
-      false -> render_error(conn, :role_assignment_forbidden)
       {:error, reason} -> render_error(conn, reason)
     end
   end
 
   @doc "Updates editable fields for a local user."
   def update(conn, %{"user_id" => user_id} = params) do
-    case native_user_params(params, :update) do
-      {:ok, attrs} ->
-        if Authz.role_assignment_allowed?(conn.assigns.current_user, role_id_param(attrs)) do
-          case User.update_user(user_id, attrs,
-                 authorization: %{
-                   principal: conn.assigns.current_user,
-                   permission: "user:update"
-                 }
-               ) do
-            {:ok, user} -> json(conn, ApiResponse.ok(native_user(user)))
-            {:error, :not_found} -> render_error(conn, :not_found)
-            {:error, changeset} -> render_error(conn, changeset)
-          end
-        else
-          render_error(conn, :role_assignment_forbidden)
-        end
-
-      {:error, reason} ->
-        render_error(conn, reason)
+    with {:ok, attrs} <- native_user_params(params, :update),
+         {:ok, user} <-
+           User.update_user(user_id, attrs,
+             authorization: %{
+               principal: conn.assigns.current_user,
+               permission: "user:update"
+             }
+           ) do
+      json(conn, ApiResponse.ok(native_user(user)))
+    else
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
@@ -364,20 +353,11 @@ defmodule KeystonePhoenixWeb.UserController do
       |> Enum.reduce({0, []}, fn {record, row_number}, {success, failed} ->
         record = normalize_import_params(record)
 
-        case import_authorized?(record, actor) do
-          :ok ->
-            case User.create_user(record,
-                   authorization: %{
-                     principal: actor,
-                     permission: "user:import"
-                   }
-                 ) do
-              {:ok, _user} ->
-                {success + 1, failed}
-
-              {:error, reason} ->
-                {success, [UserImportFailure.to_map(row_number, record, reason) | failed]}
-            end
+        case User.create_user(record,
+               authorization: %{principal: actor, permission: "user:import"}
+             ) do
+          {:ok, _user} ->
+            {success + 1, failed}
 
           {:error, reason} ->
             {success, [UserImportFailure.to_map(row_number, record, reason) | failed]}
@@ -392,22 +372,6 @@ defmodule KeystonePhoenixWeb.UserController do
       Map.update(result, key, nil, &integer_value/1)
     end)
   end
-
-  defp import_authorized?(record, actor) do
-    cond do
-      not Authz.scope_allowed?(actor, :dept, record["deptId"]) ->
-        {:error, :data_scope_denied}
-
-      not Authz.role_assignment_allowed?(actor, role_id_param(record)) ->
-        {:error, :role_assignment_forbidden}
-
-      true ->
-        :ok
-    end
-  end
-
-  defp role_id_param(params),
-    do: Map.get(params, "roleCodes", Map.get(params, "roleId", Map.get(params, :role_id)))
 
   defp integer_value(nil), do: nil
   defp integer_value(value) when is_integer(value), do: value
