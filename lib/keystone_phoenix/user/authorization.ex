@@ -118,8 +118,9 @@ defmodule KeystonePhoenix.User.Authorization do
     do: Map.get(attrs, string_key, Map.get(attrs, atom_key))
 
   defp authorize_role_change(principal, intent, mode) do
-    if RoleChange.requires_permission?(intent, mode) and not Authz.allowed?(principal, "role:assign"),
-      do: {:error, :role_assignment_forbidden},
-      else: :ok
+    if RoleChange.requires_permission?(intent, mode) and
+         not Authz.allowed?(principal, "role:assign"),
+       do: {:error, :role_assignment_forbidden},
+       else: :ok
   end
 end
