@@ -36,7 +36,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers do
     if role_id != "" and Support.permission_socket?(socket, "role:read") do
       case AdminReadSupport.role_users_page(
              role_id,
-             socket.assigns.current_user,
+             socket,
              panel,
              page,
              size
@@ -85,7 +85,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleUsers do
   defp reload_members(socket, role_id) do
     case AdminReadSupport.role_users(
            role_id,
-           socket.assigns.current_user,
+           socket,
            socket.assigns.page_sizes["role-users-allocated"]
          ) do
       {:ok, users} ->

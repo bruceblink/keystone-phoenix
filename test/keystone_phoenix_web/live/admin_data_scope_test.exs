@@ -63,6 +63,10 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
 
     assert {:error, :data_scope_denied} = AdminReadSupport.configs(socket)
     assert {:error, :data_scope_denied} = AdminReadSupport.roles(socket)
+    assert {:error, :data_scope_denied} = AdminReadSupport.role_users(role.role_id, socket, 8)
+
+    assert {:error, :data_scope_denied} =
+             AdminReadSupport.role_users_page(role.role_id, socket, "role-users-allocated", 1, 8)
 
     render_click(view, "show-panel", %{"panel" => "configs"})
     assert live_socket(view).assigns.active_panel == "users"
@@ -85,6 +89,7 @@ defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
     assert {:error, :permission_denied} = AdminReadSupport.users_page(socket)
     assert {:error, :permission_denied} = AdminReadSupport.departments(socket)
     assert {:error, :permission_denied} = AdminReadSupport.configs(socket)
+    assert {:error, :permission_denied} = AdminReadSupport.role_users(role.role_id, socket, 8)
     assert socket.assigns.active_panel == "profile"
   end
 

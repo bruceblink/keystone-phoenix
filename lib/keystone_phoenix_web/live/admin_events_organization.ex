@@ -357,7 +357,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Organization do
         role ->
           case AdminReadSupport.role_users(
                  role_id,
-                 socket.assigns.current_user,
+                 socket,
                  socket.assigns.page_sizes["role-users-allocated"]
                ) do
             {:ok, users} ->

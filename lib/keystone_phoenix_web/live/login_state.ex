@@ -101,6 +101,7 @@ defmodule KeystonePhoenixWeb.Live.LoginState do
       selected_job: nil,
       job_filter: %{"keyword" => ""},
       job_feedback: nil,
+      pending_admin_jobs: %{},
       job_form: Support.empty_job_form(),
       job_targets: Job.invoke_targets(),
       job_log_rows: [],

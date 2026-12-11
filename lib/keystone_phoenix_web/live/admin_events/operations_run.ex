@@ -40,14 +40,21 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OperationsRun do
     live_view = self()
     authorizer = Support.authorization_options(socket, "job:run")
     actor = OperationAudit.actor_context(socket)
+    request = make_ref()
 
     case Task.Supervisor.start_child(KeystonePhoenix.JobTaskSupervisor, fn ->
            result = Job.run_job(job_id, authorizer)
            OperationAudit.record(result, actor, {"job", "run"}, job_id)
-           send(live_view, {:admin_job_finished, job_id, result})
+           send(live_view, {:admin_job_finished, request, job_id, result})
          end) do
       {:ok, _pid} ->
-        {:noreply, assign(socket, job_feedback: "任务已提交，执行结果将自动刷新")}
+        pending = Map.put(socket.assigns[:pending_admin_jobs] || %{}, request, job_id)
+
+        {:noreply,
+         assign(socket,
+           pending_admin_jobs: pending,
+           job_feedback: "任务已提交，执行结果将自动刷新"
+         )}
 
       {:error, _reason} ->
         reject(socket, job_id, :service_unavailable, "任务无法启动，请稍后重试")

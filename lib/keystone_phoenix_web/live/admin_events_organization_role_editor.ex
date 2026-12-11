@@ -87,13 +87,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
   # 角色编辑打开时重新读取菜单，确保本次会话创建的菜单立即进入绑定选项。
   # 菜单读取失败时保留登录时的数据，避免暂时的读取错误阻止基础资料编辑。
   defp refresh_role_menu_rows(socket) do
-    if Support.admin_socket?(socket) or Support.permission_socket?(socket, "menu:read") do
+    if Support.panel_allowed?(socket, "menus") do
       case AdminReadSupport.menus(socket) do
         {:ok, rows} -> rows
+        {:error, reason} when reason in [:permission_denied, :data_scope_denied] -> []
         {:error, _reason} -> socket.assigns[:menu_rows] || []
       end
     else
-      socket.assigns[:menu_rows] || []
+      []
     end
   end
 
