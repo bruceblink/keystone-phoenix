@@ -56,10 +56,7 @@ defmodule KeystonePhoenixWeb.UserController do
               :import
             ]
 
-  alias KeystonePhoenix.Department
   alias KeystonePhoenix.Excel
-  alias KeystonePhoenix.Post
-  alias KeystonePhoenix.Role
   alias KeystonePhoenix.User
   alias KeystonePhoenix.User.PasswordPolicy
   alias KeystonePhoenixWeb.ApiResponse
@@ -101,9 +98,14 @@ defmodule KeystonePhoenixWeb.UserController do
 
   @doc "Returns a user without exposing its password."
   def show(conn, %{"user_id" => user_id}) do
-    case User.get_user(user_id) do
-      {:ok, user} -> json(conn, ApiResponse.ok(native_user(user)))
-      {:error, :not_found} -> render_error(conn, :not_found)
+    actor = conn.assigns.current_user
+
+    case User.get_user(user_id, actor) do
+      {:ok, user} ->
+        json(conn, ApiResponse.ok(NativeContract.user(User.user_to_map_with_relations(user, actor))))
+
+      {:error, :not_found} ->
+        render_error(conn, :not_found)
     end
   end
 
@@ -256,19 +258,34 @@ defmodule KeystonePhoenixWeb.UserController do
   @doc "Exports all users matching the current filters."
   def export(conn, params) do
     case export_workbook(params, conn.assigns.current_user) do
-      {:ok, binary} -> ExcelResponse.send_xlsx(conn, "users.xlsx", binary)
-      {:error, _reason} -> ExcelResponse.render_error(conn, "Excel 导出失败")
+      {:ok, binary} ->
+        ExcelResponse.send_xlsx(conn, "users.xlsx", binary)
+
+      {:error, reason} when reason in [:permission_denied, :data_scope_denied] ->
+        conn |> put_status(:forbidden) |> json(ApiResponse.error(reason, "没有导出权限"))
+
+      {:error, reason} when reason in [:authorization_unavailable, :service_unavailable] ->
+        conn |> put_status(:service_unavailable) |> json(ApiResponse.error(reason, "导出暂不可用"))
+
+      {:error, _reason} ->
+        ExcelResponse.render_error(conn, "Excel 导出失败")
     end
   end
 
   @doc "Builds the authorized user workbook for HTTP and LiveView downloads."
   def export_workbook(params, actor) when is_map(params) and is_map(actor) do
-    rows =
-      Excel.all_rows(&User.list_users(&1, actor), NativeContract.user_filter_params(params))
-      |> enrich_export_rows()
-
-    Excel.export(@user_export_headers, Enum.map(rows, &user_export_row/1), "users.xlsx")
+    with {:ok, rows} <-
+           Excel.all_rows_result(
+             &User.list_users_for_export(&1, actor),
+             NativeContract.user_filter_params(params)
+           ) do
+      Excel.export(@user_export_headers, Enum.map(rows, &user_export_row/1), "users.xlsx")
+    end
+  rescue
+    _error -> {:error, :service_unavailable}
   end
+
+  def export_workbook(_params, _actor), do: {:error, :authorization_required}
 
   @doc "Imports users from the first worksheet in an XLSX upload."
   def import(conn, %{"file" => %Plug.Upload{} = upload}) do
@@ -287,30 +304,6 @@ defmodule KeystonePhoenixWeb.UserController do
          {:ok, records} <- Excel.rows_to_maps(rows) do
       {:ok, import_records(records, actor)}
     end
-  end
-
-  defp enrich_export_rows(rows) do
-    dept_names =
-      names_by_id(Department.list_depts_by_ids(ids(rows, "deptId")), :dept_id, :dept_name)
-
-    post_names = names_by_id(Post.list_posts_by_ids(ids(rows, "postId")), :post_id, :post_name)
-    role_names = names_by_id(Role.list_roles_by_ids(ids(rows, "roleId")), :role_id, :role_name)
-
-    user_names =
-      names_by_id(
-        User.list_users_by_ids(ids(rows, "creatorId") ++ ids(rows, "updaterId")),
-        :user_id,
-        :username
-      )
-
-    Enum.map(rows, fn row ->
-      row
-      |> Map.put("deptName", Map.get(dept_names, row["deptId"], ""))
-      |> Map.put("postName", Map.get(post_names, row["postId"], ""))
-      |> Map.put("roleName", Map.get(role_names, row["roleId"], ""))
-      |> Map.put("creatorName", Map.get(user_names, row["creatorId"], ""))
-      |> Map.put("updaterName", Map.get(user_names, row["updaterId"], ""))
-    end)
   end
 
   defp user_export_row(row) do
@@ -384,11 +377,6 @@ defmodule KeystonePhoenixWeb.UserController do
   end
 
   defp integer_value(value), do: value
-
-  defp ids(rows, key), do: rows |> Enum.map(&Map.get(&1, key)) |> Enum.reject(&is_nil/1)
-
-  defp names_by_id(records, id_key, name_key),
-    do: Map.new(records, &{Map.fetch!(&1, id_key), Map.fetch!(&1, name_key)})
 
   defp import_error_message(:invalid_headers), do: "Excel 表头无效"
   defp import_error_message(:empty_sheet), do: "Excel 工作表为空"

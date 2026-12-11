@@ -54,7 +54,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails do
     with :ok <- require_cached(socket, :user_rows, "userId", user_id),
          :ok <- require_read(socket, "user:read"),
          {:ok, user} <- User.get_user(user_id, socket.assigns.current_user) do
-      {:ok, User.user_to_map_with_relations(user)}
+      {:ok, User.user_to_map_with_relations(user, socket.assigns.current_user)}
     end
   rescue
     _error -> {:error, :service_unavailable}

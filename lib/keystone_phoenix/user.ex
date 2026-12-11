@@ -45,8 +45,17 @@ defmodule KeystonePhoenix.User do
   @doc "Lists only users in the authenticated actor's data scope."
   @spec list_users(map(), map()) :: %{rows: list(), total: non_neg_integer()}
   def list_users(params, actor) do
-    params |> users_query() |> Authz.scope_query(actor) |> page_query(params)
+    params |> users_query() |> Authz.scope_query(actor) |> page_query(params, actor)
   end
+
+  @doc "Checks the exact export permission before each scoped page is read."
+  def list_users_for_export(params, actor) when is_map(params) and is_map(actor) do
+    with :ok <- Authz.authorize(actor, "user:export") do
+      {:ok, list_users(params, actor)}
+    end
+  end
+
+  def list_users_for_export(_params, _actor), do: {:error, :authorization_required}
 
   defp users_query(params) do
     query =
@@ -98,18 +107,22 @@ defmodule KeystonePhoenix.User do
 
   @doc "Returns active users keyed by ID with one database query."
   @spec list_users_by_ids(list()) :: [SysUser.t()]
-  def list_users_by_ids(ids) when is_list(ids) do
+  def list_users_by_ids(ids), do: list_users_by_ids(ids, nil)
+
+  @doc "Loads referenced users within the actor scope; nil is reserved for internal projections."
+  def list_users_by_ids(ids, actor) when is_list(ids) do
     ids = ids |> Enum.map(&parse_uuid/1) |> Enum.reject(&is_nil/1) |> Enum.uniq()
 
     if ids == [] do
       []
     else
-      from(u in SysUser, where: u.deleted == false and u.user_id in ^ids)
-      |> Repo.all()
+      query = from(u in SysUser, where: u.deleted == false and u.user_id in ^ids)
+      query = if is_nil(actor), do: query, else: Authz.scope_query(query, actor)
+      Repo.all(query)
     end
   end
 
-  def list_users_by_ids(_ids), do: []
+  def list_users_by_ids(_ids, _actor), do: []
 
   @spec get_user_by_username(String.t()) :: {:ok, SysUser.t()} | {:error, :not_found}
   def get_user_by_username(username) when is_binary(username) do
@@ -283,6 +296,9 @@ defmodule KeystonePhoenix.User do
   @doc "Maps one user with the related display names required by profile and login responses."
   def user_to_map_with_relations(user),
     do: Presentation.user_to_map_with_relations(user)
+
+  def user_to_map_with_relations(user, actor),
+    do: Presentation.user_to_map_with_relations(user, actor)
 
   @doc "Maps one user without loading related display names."
   def user_to_map(user), do: Presentation.user_to_map(user)
@@ -521,9 +537,9 @@ defmodule KeystonePhoenix.User do
     Ecto.Changeset.add_error(Ecto.Changeset.change(schema), field, "参数无效")
   end
 
-  defp page_query(query, params) do
+  defp page_query(query, params, actor \\ nil) do
     paged = Pagination.page_rows(query, params, :user_id)
-    %{paged | rows: user_maps(paged.rows)}
+    %{paged | rows: Presentation.user_maps(paged.rows, actor)}
   end
 
   defp filter_integer(query, _field, nil), do: query
