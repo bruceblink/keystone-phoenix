@@ -16,86 +16,69 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   def users(socket, params \\ %{}) do
-    if Support.admin_socket?(socket) do
-      load_all(&User.list_users/1, params)
-    else
+    if Support.permission_socket?(socket, "user:read") do
       load_authorized(fn page -> User.list_users(page, socket.assigns.current_user) end, params)
+    else
+      {:error, :permission_denied}
     end
   end
 
   @doc "读取当前用户页，并保留服务端总数和授权错误。"
   def users_page(socket, params \\ %{}) do
-    result =
-      if Support.admin_socket?(socket),
-        do: User.list_users(params),
-        else: User.list_users(params, socket.assigns.current_user)
-
-    {:ok, Map.merge(%{page: page_number(params), size: page_size(params)}, result)}
+    if Support.permission_socket?(socket, "user:read") do
+      result = User.list_users(params, socket.assigns.current_user)
+      {:ok, Map.merge(%{page: page_number(params), size: page_size(params)}, result)}
+    else
+      {:error, :permission_denied}
+    end
   rescue
     _error -> {:error, :service_unavailable}
   end
 
   def jobs(socket) do
-    if Support.admin_socket?(socket),
-      do: load_all(&Job.list_jobs/1),
-      else: load_authorized(&Job.list_jobs(&1, Support.authorization_options(socket)))
+    load_authorized(&Job.list_jobs(&1, Support.authorization_options(socket)))
   end
 
   @doc "读取当前任务页，并保留总数和服务错误。"
   def jobs_page(socket, params \\ %{}) do
-    result =
-      if Support.admin_socket?(socket),
-        do: Job.list_jobs(params),
-        else: Job.list_jobs(params, Support.authorization_options(socket))
-
-    page_result(result)
+    Job.list_jobs(params, Support.authorization_options(socket))
+    |> page_result()
   rescue
     _error -> {:error, :service_unavailable}
   end
 
   def job_logs(socket) do
-    if Support.admin_socket?(socket),
-      do: load_all(&Job.list_job_logs/1),
-      else: load_authorized(&Job.list_job_logs(&1, Support.authorization_options(socket)))
+    load_authorized(&Job.list_job_logs(&1, Support.authorization_options(socket)))
   end
 
   @doc "读取当前任务的执行日志页，并保留总数和服务错误。"
   def job_logs_page(socket, params \\ %{}) do
-    result =
-      if Support.admin_socket?(socket),
-        do: Job.list_job_logs(params),
-        else: Job.list_job_logs(params, Support.authorization_options(socket))
-
-    page_result(result)
+    Job.list_job_logs(params, Support.authorization_options(socket))
+    |> page_result()
   rescue
     _error -> {:error, :service_unavailable}
   end
 
   @doc "读取岗位列表并区分空结果和服务端读取失败。"
   def posts(socket) do
-    if Support.admin_socket?(socket) do
-      load_all(&Post.list_posts/1)
-    else
-      load_authorized(&Post.list_posts(&1, Support.authorization_options(socket)))
-    end
+    load_authorized(&Post.list_posts(&1, Support.authorization_options(socket)))
   end
 
   @doc "读取当前岗位页，并保留总数和服务错误。"
   def posts_page(socket, params \\ %{}) do
-    result =
-      if Support.admin_socket?(socket),
-        do: Post.list_posts(params),
-        else: Post.list_posts(params, Support.authorization_options(socket))
-
-    page_result(result)
+    Post.list_posts(params, Support.authorization_options(socket))
+    |> page_result()
   rescue
     _error -> {:error, :service_unavailable}
   end
 
   @doc "读取组织、角色和菜单数据，并保留刷新失败结果。"
   def departments(socket) do
-    actor = if Support.admin_socket?(socket), do: nil, else: socket.assigns.current_user
-    OrganizationData.load_depts_result(actor)
+    if Support.permission_socket?(socket, "department:read") do
+      OrganizationData.load_depts_result(socket.assigns.current_user)
+    else
+      {:error, :permission_denied}
+    end
   end
 
   def roles(socket), do: OrganizationData.load_roles_result(organization_options(socket))
@@ -142,23 +125,14 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   def configs(socket, params \\ %{}) do
     options = Support.authorization_options(socket)
 
-    if Support.admin_socket?(socket) do
-      load_all(&Config.list_configs/1, params)
-    else
-      load_authorized(fn page -> Config.list_configs(page, options) end, params)
-    end
+    load_authorized(fn page -> Config.list_configs(page, options) end, params)
   end
 
   @doc "读取当前配置页并保留页码、总数和服务错误。"
   def config_page(socket, params \\ %{}) do
     options = Support.authorization_options(socket)
 
-    result =
-      if Support.admin_socket?(socket) do
-        Config.list_configs_page(params)
-      else
-        Config.list_configs_page(params, options)
-      end
+    result = Config.list_configs_page(params, options)
 
     case result do
       {:ok, page} -> {:ok, page}
@@ -213,14 +187,9 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   @doc "读取字典条目，并区分空类型和读取失败。"
   def dictionary_data(_socket, "", _options), do: {:ok, []}
 
-  def dictionary_data(socket, dict_type, options) when is_binary(dict_type) do
+  def dictionary_data(_socket, dict_type, options) when is_binary(dict_type) do
     params = %{"dictType" => dict_type}
-
-    if Support.admin_socket?(socket) do
-      load_all(&Dictionary.list_dict_data/1, params)
-    else
-      load_authorized(fn page -> Dictionary.list_dict_data(page, options) end, params)
-    end
+    load_authorized(fn page -> Dictionary.list_dict_data(page, options) end, params)
   end
 
   @doc "读取指定类型的服务端字典条目页。"
@@ -231,12 +200,7 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   def dictionary_data_page(socket, dict_type, params) when is_binary(dict_type) do
     options = Support.authorization_options(socket)
 
-    result =
-      if Support.admin_socket?(socket) do
-        Dictionary.list_dict_data_page_by_type(dict_type, params)
-      else
-        Dictionary.list_dict_data_page_by_type(dict_type, params, options)
-      end
+    result = Dictionary.list_dict_data_page_by_type(dict_type, params, options)
 
     case result do
       {:ok, page} -> {:ok, page}
@@ -252,21 +216,14 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   def notices(socket, params \\ %{}) do
     options = Support.authorization_options(socket)
 
-    if Support.admin_socket?(socket) do
-      load_all(&Notice.list_notices/1, params)
-    else
-      load_authorized(fn page -> Notice.list_notices(page, options) end, params)
-    end
+    load_authorized(fn page -> Notice.list_notices(page, options) end, params)
   end
 
   @doc "读取公告当前页，并保留总数和服务错误。"
   def notices_page(socket, params \\ %{}) do
     options = Support.authorization_options(socket)
 
-    result =
-      if Support.admin_socket?(socket),
-        do: Notice.list_notices_page(params),
-        else: Notice.list_notices_page(params, options)
+    result = Notice.list_notices_page(params, options)
 
     case result do
       {:ok, page} -> {:ok, page}
@@ -283,7 +240,6 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
     read_log_page(
       socket,
       "login-log:read",
-      &Log.list_login_logs/1,
       &Log.list_login_logs/2,
       params,
       "login-logs"
@@ -295,7 +251,6 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
     read_log_page(
       socket,
       "operation-log:read",
-      &Log.list_operation_logs/1,
       &Log.list_operation_logs/2,
       params,
       "operation-logs"
@@ -321,12 +276,11 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
     end
   end
 
-  defp read_log_page(socket, permission, admin_fetcher, authorized_fetcher, params, panel) do
+  defp read_log_page(socket, permission, authorized_fetcher, params, panel) do
     log_page(
       socket,
       Support.authorization_options(socket),
       permission,
-      admin_fetcher,
       authorized_fetcher,
       params,
       panel
@@ -335,26 +289,17 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
     _error -> {:error, :service_unavailable}
   end
 
-  defp dictionary_types(socket, options, params) do
-    if Support.admin_socket?(socket) do
-      load_all(&Dictionary.list_dict_types/1, params)
-    else
-      load_authorized(fn page -> Dictionary.list_dict_types(page, options) end, params)
-    end
+  defp dictionary_types(_socket, options, params) do
+    load_authorized(fn page -> Dictionary.list_dict_types(page, options) end, params)
   end
 
-  defp log_page(socket, options, permission, admin_fetcher, authorized_fetcher, filters, panel) do
+  defp log_page(socket, options, permission, authorized_fetcher, filters, panel) do
     params = page_params(socket, panel, filters)
 
-    cond do
-      Support.admin_socket?(socket) ->
-        {:ok, admin_fetcher.(params)}
-
-      permission in List.wrap(socket.assigns[:permissions]) ->
-        authorized_fetcher.(params, options)
-
-      true ->
-        {:ok, %{rows: [], total: 0, page: params["pageNum"], size: params["pageSize"]}}
+    if Support.permission_socket?(socket, permission) do
+      authorized_fetcher.(params, options)
+    else
+      {:ok, %{rows: [], total: 0, page: params["pageNum"], size: params["pageSize"]}}
     end
   end
 
@@ -396,19 +341,11 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   defp current_user_id(socket),
     do: socket.assigns.current_user["userId"] || socket.assigns.current_user[:user_id]
 
-  defp organization_options(socket) do
-    if Support.admin_socket?(socket), do: [], else: Support.authorization_options(socket)
-  end
+  defp organization_options(socket), do: Support.authorization_options(socket)
 
   # 读取失败必须与空结果区分，避免页面把服务故障显示成“暂无数据”。
   def read_error_feedback(reason, message),
     do: Feedback.error(Feedback.code(Feedback.from_reason(reason)), message)
-
-  defp load_all(fetcher, params \\ %{}) do
-    {:ok, Excel.all_rows(fetcher, params)}
-  rescue
-    _error -> {:error, :service_unavailable}
-  end
 
   defp load_authorized(fetcher, params \\ %{}) do
     case Excel.all_rows_result(fetcher, params) do

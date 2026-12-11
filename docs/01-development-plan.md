@@ -67,7 +67,7 @@ Render 部署不属于 1.0.0 发布范围。此前的临时 Render 服务因外�
 
 ### S1｜授权安全边界（P0 优先，进行中）
 
-- [ ] S1.1 / KP-008：统一角色变更意图。区分 absent、preserve、replace、clear，支持规范角色编码列表/字符串和兼容 UUID；无 role:assign 时拒绝任何实际关联变更，包括清空。输入格式错误不得解释为清空。三入口同一授权结果，数据库写入失败不改变关系。
+- [x] S1.1 / KP-008：统一角色变更意图。区分 absent、preserve、replace、clear，支持规范角色编码列表/字符串和兼容 UUID；无 role:assign 时拒绝任何实际关联变更，包括清空。输入格式错误不得解释为清空。三入口同一授权结果，数据库写入失败不改变关系。
 - [ ] S1.2 / KP-009：删除 LiveView 无主体管理员读取旁路；所有受保护查询、详情、分页、导出及异步加载携带主体和资源范围。校验受限 permission:manage 与全域管理员。
 - [ ] S1.3 / KP-013：首选与非首选管理员角色保护一致；批量删除原子回滚。
 - [ ] S1.4 / KP-015：统一关联查询的成功空集和故障语义；失败不能触发兼容权限回退，区分 deny 与 unavailable。
@@ -76,7 +76,9 @@ S1.1 实施记录：领域层 RoleChange 解析一次，授权与实际写入共
 
 - [x] [PR #12](https://github.com/bruceblink/keystone-phoenix/pull/12) 完整 CI [48704914497](https://github.com/bruceblink/keystone-phoenix/actions/runs/48704914497) 成功：533 项默认测试、214 项集成测试通过，默认覆盖率 61.53%；安全审计、严格编译、格式、源码行数和 JS 门禁均通过。修复了早期 CI 的格式问题与授权/身份字段校验顺序回归。
 - [x] Rebase 合并提交 `1b387d3e6d3185d1f8445fa14ed692d1f7717446`；已核验源分支删除、无开放 PR。
-- [ ] 合并后的 [主线 CI 48707678201](https://github.com/bruceblink/keystone-phoenix/actions/runs/48707678201) 及 Fly.io 部署待复验；S1.1 已完成 PR 验收与合并，未标记阶段完全通过。
+- [x] 合并后的 [主线 CI 48707678201](https://github.com/bruceblink/keystone-phoenix/actions/runs/48707678201) 及 Fly.io 部署成功，533 项默认测试、214 项集成测试通过，默认覆盖率 61.53%；S1.1 已完成主线验收。
+
+S1.2 首个切片（待 CI）：取消登录初始化、列表/分页、组织目录、审计读取、面板访问和监控事件中的管理员读取旁路，保留领域查询的数据范围与明确权限。专项回归覆盖受限 permission:manage 与仅有 permission:manage 的全域主体。其余详情、导出和异步入口继续逐项审查，完整 S1.2 不提前勾选。
 
 退出门禁：无角色分配权限主体不能改变关联；REST、LiveView、领域服务受限主体的数据范围一致；正向授权、非法输入、存储故障、批量回滚均有真实回归。
 

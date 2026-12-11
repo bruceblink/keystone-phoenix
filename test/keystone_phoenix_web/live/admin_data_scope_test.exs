@@ -1,0 +1,106 @@
+defmodule KeystonePhoenixWeb.Live.AdminDataScopeTest do
+  use KeystonePhoenixWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+  import KeystonePhoenixWeb.LiveAuthenticationTestSupport
+
+  alias KeystonePhoenix.Authz.{PolicyCache, SysPermission, SysRolePermission}
+  alias KeystonePhoenix.Repo
+  alias KeystonePhoenix.User
+  alias KeystonePhoenixWeb.Live.AdminReadSupport
+  alias KeystonePhoenixWeb.Live.AdminSupport
+
+  setup do
+    ensure_captcha_config()
+    disable_captcha()
+
+    on_exit(fn ->
+      clear_config_cache()
+      PolicyCache.invalidate()
+    end)
+
+    :ok
+  end
+
+  test "permission manager with restricted scope cannot read other users or global panels", %{
+    conn: conn
+  } do
+    {actor, role} = create_scoped_user()
+    Repo.update!(Ecto.Changeset.change(role, data_scope: "DEPARTMENT"))
+    {_inside, outside} = insert_test_departments()
+    {:ok, peer} = create_user(%{"deptId" => actor.dept_id})
+    {:ok, other} = create_user(%{"deptId" => outside.dept_id})
+
+    grant(role, ~w(permission:manage user:read department:read config:read server:read role:read))
+
+    {:ok, view, _html} = login_view(conn, actor)
+    socket = live_socket(view)
+
+    assert AdminSupport.admin_socket?(socket)
+    assert socket.assigns.panel_access["users"]
+    refute socket.assigns.panel_access["configs"]
+    refute socket.assigns.panel_access["roles"]
+    refute socket.assigns.panel_access["monitor"]
+    assert socket.assigns.config_rows == []
+    assert socket.assigns.role_rows == []
+    assert Enum.map(socket.assigns.dept_rows, & &1["deptId"]) == [actor.dept_id]
+
+    assert_ids(socket.assigns.user_rows, actor, peer, other)
+
+    render_click(view, "show-panel", %{"panel" => "users"})
+    render_click(view, "refresh-users")
+    socket = live_socket(view)
+
+    assert_ids(socket.assigns.user_rows, actor, peer, other)
+
+    assert {:ok, page} = AdminReadSupport.users_page(socket, %{"pageSize" => 100})
+    assert page.total == User.list_users(%{}, actor).total
+    assert_ids(page.rows, actor, peer, other)
+
+    assert {:error, :data_scope_denied} = AdminReadSupport.configs(socket)
+    assert {:error, :data_scope_denied} = AdminReadSupport.roles(socket)
+
+    render_click(view, "show-panel", %{"panel" => "configs"})
+    assert live_socket(view).assigns.active_panel == "users"
+  end
+
+  test "permission management alone does not grant any management resource read", %{conn: conn} do
+    {actor, role} = create_scoped_user()
+    grant(role, ["permission:manage"])
+
+    {:ok, view, _html} = login_view(conn, actor)
+    socket = live_socket(view)
+
+    assert AdminSupport.admin_socket?(socket)
+    refute socket.assigns.panel_access["users"]
+    refute socket.assigns.panel_access["configs"]
+    refute socket.assigns.panel_access["monitor"]
+    assert socket.assigns.user_rows == []
+    assert socket.assigns.dept_rows == []
+    assert socket.assigns.config_rows == []
+    assert {:error, :permission_denied} = AdminReadSupport.users_page(socket)
+    assert {:error, :permission_denied} = AdminReadSupport.departments(socket)
+    assert {:error, :permission_denied} = AdminReadSupport.configs(socket)
+    assert socket.assigns.active_panel == "profile"
+  end
+
+  defp grant(role, codes) do
+    for code <- codes do
+      permission = Repo.get_by!(SysPermission, permission: code)
+
+      Repo.insert!(%SysRolePermission{
+        role_id: role.role_id,
+        permission_id: permission.permission_id
+      })
+    end
+
+    PolicyCache.invalidate()
+  end
+
+  defp assert_ids(rows, actor, peer, other) do
+    ids = Enum.map(rows, & &1["userId"])
+    assert actor.user_id in ids
+    assert peer.user_id in ids
+    refute other.user_id in ids
+  end
+end
