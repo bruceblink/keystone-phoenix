@@ -109,15 +109,14 @@ defmodule KeystonePhoenixWeb.UserController do
 
   @doc "Creates a local user."
   def create(conn, params) do
+    options = [
+      authorization: %{principal: conn.assigns.current_user, permission: "user:create"}
+    ]
+
     with {:ok, attrs} <- native_user_params(params),
+         :ok <- User.Authorization.authorize_create(attrs, options),
          :ok <- validate_create_identity(params),
-         {:ok, user} <-
-           User.create_user(attrs,
-             authorization: %{
-               principal: conn.assigns.current_user,
-               permission: "user:create"
-             }
-           ) do
+         {:ok, user} <- User.create_user(attrs, options) do
       conn |> put_status(:created) |> json(ApiResponse.ok(native_user(user)))
     else
       {:error, reason} -> render_error(conn, reason)
