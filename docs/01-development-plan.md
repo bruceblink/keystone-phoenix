@@ -120,6 +120,8 @@ S1.2 第十三个切片验收补记：[PR #28](https://github.com/bruceblink/key
 
 S1.2 第十四个切片（待 CI）：初次 CI 48962725073 通过依赖审计，但严格编译因两个 warnings-as-errors 失败：load_users_for_user 默认参数多子句定义不规范，以及 load_all 的默认参数未使用。按 Elixir 编译器提示修正函数头和私有函数签名，不改变测试断言。第二次 CI 48962967611 仅因 authorize_self 移除管理员旁路后留下未使用 Principal alias 而未通过严格编译，已移除该 alias。CI 48963265761 的严格编译通过，Formatter 指出 OrganizationData、AdminSupport、ProfileController 和一项测试存在格式差异；已按实际输出修正，不改动断言。CI 48963405257 再次确认 OrganizationData、OrganizationData 回归测试及 panel_access 测试的三处格式差异，已修正前三项；panel_access 测试的 assert 表达式继续按 CI 的缩进提示修正。最终静态审计增加规范 UUID 主体检查：即使请求携带权限快照，缺少合法主体 ID 的空主体也不能调用 LiveView 读接口或生成领域授权 options。第二次静态复核确认 ProfileController 的两个头像分支均使用带主体 get_user/2；本次进一步让 User.Authorization.authorize_self 完全复用 HTTP profile 资源范围，并增加 DEPARTMENT 范围下本人资料拒绝回归。移除 AdminSupport 旧版无主体仪表盘、用户、部门、岗位、角色、菜单、配置、字典、公告及任务读取入口；OrganizationData 对缺少主体或空授权 options 明确拒绝，不再回退到无主体查询。仪表盘初始化、用户/部门列表和角色目录均使用带权限的主体；无主体 panel_access 关闭所有面板。LiveView 与 ProfileController 的个人资料读取及头像更新前读取使用当前主体的 SELF 范围；Role 成员读取目标复核使用带授权 options 的 Role.get_role/2。新增真实 PostgreSQL 个人资料自读、跨主体拒绝、SELF 资源范围拒绝及空 options fail-closed 回归。该切片为 S1.2 最终读取旁路审计，不扩大权限或改变 HTTP 成功响应字段。
 
+S1.2 第十四个切片续审：CI 48964184302 已通过严格编译、格式及 JavaScript 门禁，但默认测试编译因新增断言写法失败，且旧反馈测试使用无主体权限快照。CI 48964995862 指出改用赋值断言后仍有一处 Formatter 差异。按实际格式输出修复，并将测试权限拒绝/业务反馈夹具补充合法主体 ID（原业务断言保持）。为防止读取收敛影响首次改密及历史本人写入契约，将个人资料资源范围检查限定在 profile/2 读取入口，恢复共享 authorize_self 写入契约；写入策略统一仍由 S3 管理。详情读取的五类显式授权失败统一复用 ReadFailure，清理关联表单、列表、总数与分页；个人资料授权失败清除旧表单与密码草稿，普通读取失败保留可重试状态。新增详情与个人资料清理回归。S1.2 不提前关闭；S1.4 的底层角色关联故障分类、S2/S3 的会话/事务并发和敏感写入策略不视为本阶段已完成。
+
 退出门禁：无角色分配权限主体不能改变关联；REST、LiveView、领域服务受限主体的数据范围一致；正向授权、非法输入、存储故障、批量回滚均有真实回归。
 
 ### S2｜会话与事务一致性（待开发）

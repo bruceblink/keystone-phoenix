@@ -185,6 +185,16 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.ReadFailure do
     |> close_modal(["api-key"])
   end
 
+  defp clear(socket, :profile_form, _feedback) do
+    assign(socket,
+      profile_form: Forms.empty_profile_form(),
+      profile_baseline_form: Forms.empty_profile_form(),
+      profile_loaded: false,
+      profile_dirty: false,
+      password_form: Forms.empty_password_form()
+    )
+  end
+
   defp clear(socket, rows_key, _feedback), do: assign(socket, rows_key, [])
 
   defp reset_pages(socket, panels) do
