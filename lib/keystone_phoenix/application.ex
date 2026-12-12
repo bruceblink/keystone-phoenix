@@ -25,10 +25,10 @@ defmodule KeystonePhoenix.Application do
         {Task.Supervisor,
          name: KeystonePhoenix.JobTaskSupervisor,
          max_children: Application.get_env(:keystone_phoenix, :job_task_max_children, 64)},
-        scheduler_child(),
         {DNSCluster,
          query: Application.get_env(:keystone_phoenix, :dns_cluster_query) || :ignore},
         {Phoenix.PubSub, name: KeystonePhoenix.PubSub},
+        scheduler_child(),
         # Start a worker by calling: KeystonePhoenix.Worker.start_link(arg)
         # {KeystonePhoenix.Worker, arg},
         # Start to serve requests, typically the last entry

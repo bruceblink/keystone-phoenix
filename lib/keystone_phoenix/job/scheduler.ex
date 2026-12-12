@@ -2,8 +2,9 @@ defmodule KeystonePhoenix.Job.Scheduler do
   @moduledoc """
   Runs enabled database jobs against their six-field Cron expressions.
 
-  The scheduler polls definitions frequently enough to catch a matching
-  second, while the execution log remains the source of truth for each run.
+  Enabled definitions are read at the normal tick cadence to preserve Cron
+  matching and avoid executing stale definitions. A successful empty result is
+  cached briefly; committed application writes invalidate it via PubSub.
   """
 
   use GenServer
@@ -11,11 +12,12 @@ defmodule KeystonePhoenix.Job.Scheduler do
   import Ecto.Query
   require Logger
 
-  alias KeystonePhoenix.Job.{Authorization, Cron, Runner, SysJob}
+  alias KeystonePhoenix.Job.{Authorization, Cron, DefinitionPolling, Runner, SysJob}
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Params
 
   @default_tick_interval_ms 1_000
+  @default_empty_interval_ms 60_000
 
   @doc "Starts the singleton scheduled-job poller."
   def start_link(opts \\ []) do
@@ -27,17 +29,17 @@ defmodule KeystonePhoenix.Job.Scheduler do
 
   @impl true
   def init(_opts) do
-    {:ok, %{last_trigger: %{}, running: %{}}, {:continue, :authorize}}
+    {:ok, %{last_trigger: %{}, running: %{}, empty_poll_until: nil}, {:continue, :authorize}}
   end
 
   # 系统主体随代码定义。启动时核验权限，轮询只读取任务定义，执行结果写任务日志。
   @impl true
   def handle_continue(:authorize, state) do
-    case authorize_polling(Authorization.system_options()) do
-      :ok ->
-        schedule_tick()
-        {:noreply, state}
-
+    with :ok <- authorize_polling(Authorization.system_options()),
+         :ok <- DefinitionPolling.subscribe() do
+      schedule_tick()
+      {:noreply, state}
+    else
       {:error, reason} ->
         Logger.error("scheduled job authorization failed: #{inspect(reason)}")
         {:stop, reason, state}
@@ -48,10 +50,16 @@ defmodule KeystonePhoenix.Job.Scheduler do
   def handle_info(:tick, state) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     state = expire_running_jobs(state)
-    jobs = read_enabled_jobs()
+    {jobs, empty_poll_until} =
+      DefinitionPolling.poll(
+        state.empty_poll_until,
+        System.monotonic_time(:millisecond),
+        empty_interval_ms(),
+        &read_enabled_jobs/0
+      )
 
     state =
-      state
+      %{state | empty_poll_until: empty_poll_until}
       |> prune_last_triggers(jobs)
       |> trigger_due_jobs(jobs, now)
 
@@ -62,6 +70,13 @@ defmodule KeystonePhoenix.Job.Scheduler do
       Logger.warning("scheduled job poll failed: #{Exception.message(error)}")
       schedule_tick()
       {:noreply, state}
+  end
+
+  # A successful enabled-definition write invalidates only the empty snapshot.
+  # The next normal tick reads PostgreSQL; no extra timer or SQL write is required.
+  @impl true
+  def handle_info(:job_definitions_changed, state) do
+    {:noreply, %{state | empty_poll_until: nil}}
   end
 
   @impl true
@@ -288,6 +303,15 @@ defmodule KeystonePhoenix.Job.Scheduler do
   end
 
   defp schedule_tick, do: Process.send_after(self(), :tick, tick_interval_ms())
+
+  defp empty_interval_ms do
+    Application.get_env(
+      :keystone_phoenix,
+      :job_scheduler_empty_interval_ms,
+      @default_empty_interval_ms
+    )
+    |> max(tick_interval_ms())
+  end
 
   defp tick_interval_ms do
     Application.get_env(
