@@ -11,6 +11,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleReload
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleSelection
   alias KeystonePhoenixWeb.Live.AdminReadSupport
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
@@ -61,7 +62,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
 
     if Support.permission_socket?(socket, "role:manage") do
       authorization = Support.authorization_options(socket, "role:read")
-      socket = assign(socket, menu_rows: refresh_role_menu_rows(socket))
+      socket = refresh_role_menu_rows(socket)
 
       with {:ok, menu_ids} <- Role.menu_ids_for_role(role_id, authorization),
            {:ok, permissions} <- Permissions.list_for_role(role_id, authorization) do
@@ -73,12 +74,18 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
         {:noreply, assign_role_form(socket, form)}
       else
         {:error, reason} ->
-          socket = ResourceDetails.reject(socket, :role, role_id, reason)
+          socket =
+            if ReadFailure.authorization_failure?(reason) do
+              ReadFailure.handle(socket, :role_rows, :role_feedback, reason, "角色权限读取失败，请重试")
+            else
+              socket
+              |> ResourceDetails.reject(:role, role_id, reason)
+              |> assign(
+                role_feedback: Support.read_error_feedback(reason, "角色权限读取失败，请重试")
+              )
+            end
 
-          {:noreply,
-           assign(socket,
-             role_feedback: Support.read_error_feedback(reason, "角色权限读取失败，请重试")
-           )}
+          {:noreply, socket}
       end
     else
       {:noreply, assign_role_form(socket, form)}
@@ -86,16 +93,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
   end
 
   # 角色编辑打开时重新读取菜单，确保本次会话创建的菜单立即进入绑定选项。
-  # 菜单读取失败时保留登录时的数据，避免暂时的读取错误阻止基础资料编辑。
+  # 仅普通读取故障保留旧目录；领域查询负责返回明确授权结果。
   defp refresh_role_menu_rows(socket) do
-    if Support.panel_allowed?(socket, "menus") do
-      case AdminReadSupport.menus(socket) do
-        {:ok, rows} -> rows
-        {:error, reason} when reason in [:permission_denied, :data_scope_denied] -> []
-        {:error, _reason} -> socket.assigns[:menu_rows] || []
-      end
-    else
-      []
+    case AdminReadSupport.menus(socket) do
+      {:ok, rows} ->
+        assign(socket, menu_rows: rows, menu_feedback: nil)
+
+      {:error, reason} ->
+        ReadFailure.handle(socket, :menu_rows, :menu_feedback, reason, "菜单目录读取失败，请重试")
     end
   end
 

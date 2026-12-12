@@ -56,7 +56,7 @@ defmodule KeystonePhoenix.UserContractTest do
     assert row["postName"] == "合同岗位"
     assert row["roleName"] == "合同角色"
 
-    assert {:ok, profile} = User.profile(user.user_id)
+    assert {:ok, profile} = User.profile(user.user_id, authorization: %{principal: user})
     assert profile["user"]["userId"] == user.user_id
     assert profile["roleName"] == "合同角色"
     assert profile["postName"] == "合同岗位"

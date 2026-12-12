@@ -12,6 +12,9 @@ defmodule KeystonePhoenixWeb.Live.OrganizationRoleSelectionTest do
         selected_role_id: "old-role",
         selected_role_name: "旧角色",
         selected_role_ids: ["old-role"],
+        role_rows: [%{"roleId" => "old-role"}],
+        role_page_rows: [%{"roleId" => "old-role"}],
+        role_total: 1,
         allocated_role_user_rows: [%{"userId" => "old-user"}],
         unallocated_role_user_rows: [%{"userId" => "candidate"}],
         role_user_feedback: nil,
@@ -56,10 +59,15 @@ defmodule KeystonePhoenixWeb.Live.OrganizationRoleSelectionTest do
       assert rejected.assigns.unallocated_role_user_rows == []
       assert rejected.assigns.role_user_totals == %{allocated: 0, unallocated: 0}
 
-      assert rejected.assigns.page_nums == %{
-               "role-users-allocated" => 1,
-               "role-users-unallocated" => 1
-             }
+      assert rejected.assigns.page_nums["role-users-allocated"] == 1
+      assert rejected.assigns.page_nums["role-users-unallocated"] == 1
+
+      if reason != :not_found do
+        assert rejected.assigns.role_rows == []
+        assert rejected.assigns.role_page_rows == []
+        assert rejected.assigns.role_total == 0
+        assert rejected.assigns.page_nums["roles"] == 1
+      end
 
       assert Feedback.code(rejected.assigns.role_user_feedback) == code
       assert Feedback.code(rejected.assigns.role_feedback) == code
