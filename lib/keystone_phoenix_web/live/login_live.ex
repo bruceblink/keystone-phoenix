@@ -189,7 +189,13 @@ defmodule KeystonePhoenixWeb.LoginLive do
            ] do
     case Integer.parse(to_string(page)) do
       {page, ""} when page > 0 ->
-        if panel in ["jobs", "notices", "online-users", "role-users-allocated", "role-users-unallocated"] do
+        if panel in [
+             "jobs",
+             "notices",
+             "online-users",
+             "role-users-allocated",
+             "role-users-unallocated"
+           ] do
           # 查询成功后才更新页码；失败时保留旧页和旧选择。
           dispatch_pagination(panel, page, socket)
         else
