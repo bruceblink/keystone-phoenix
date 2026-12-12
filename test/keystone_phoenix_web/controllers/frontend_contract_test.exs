@@ -148,9 +148,10 @@ defmodule KeystonePhoenixWeb.FrontendContractTest do
     fixtures = fixtures()
     Repo.update!(Ecto.Changeset.change(fixtures.user, deleted: true))
 
+    # 模拟认证及资源范围守卫通过后、资料读取前记录被删除的情形。
     response =
       build_conn()
-      |> Plug.Conn.assign(:current_user, %{user_id: fixtures.user.user_id})
+      |> Plug.Conn.assign(:current_user, fixtures.user)
       |> ProfileController.show(%{})
 
     assert response.status == 404
