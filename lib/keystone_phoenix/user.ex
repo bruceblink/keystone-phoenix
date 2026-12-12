@@ -13,6 +13,7 @@ defmodule KeystonePhoenix.User do
   alias KeystonePhoenix.Department
   alias KeystonePhoenix.Post
   alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Command
   alias KeystonePhoenix.Pagination
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Role
@@ -268,23 +269,24 @@ defmodule KeystonePhoenix.User do
 
   def change_status(_id, _status, _options), do: {:error, :authorization_required}
 
-  @doc "Returns the profile view for an authenticated user."
-  def profile(id) do
-    case get_user(id) do
-      {:ok, user} ->
-        user = user_to_map_with_relations(user)
+  @doc "Returns the authenticated principal's profile after enforcing the self resource boundary."
+  def profile(id, options) when is_list(options) do
+    with :ok <- Authorization.authorize_self(id, options),
+         {:ok, principal} <- Command.principal(options),
+         {:ok, user} <- get_user(id, principal) do
+      user = user_to_map_with_relations(user, principal)
 
-        {:ok,
-         %{
-           "user" => user,
-           "roleName" => user["roleName"] || "",
-           "postName" => user["postName"] || ""
-         }}
-
-      error ->
-        error
+      {:ok,
+       %{
+         "user" => user,
+         "roleName" => user["roleName"] || "",
+         "postName" => user["postName"] || ""
+       }}
     end
   end
+
+  def profile(_id, _options), do: {:error, :authorization_required}
+  def profile(_id), do: {:error, :authorization_required}
 
   @doc "Maps users with the department, role, post, and audit actor names used by the frontend."
   def user_maps(users) when is_list(users) do

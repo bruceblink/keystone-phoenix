@@ -116,6 +116,10 @@ S1.2 第十二个切片验收补记：[PR #27](https://github.com/bruceblink/key
 
 S1.2 第十三个切片（待 CI）：移除监控快照的无主体查询与布尔管理员旁路，保留兼容调用形状但只接受领域显式授权决策。主机、网络、缓存、在线会话独立处理拒绝、授权不可用与普通采集故障；授权失败清空相应旧值和在线分页，普通失败仅在已有成功数据时标记 stale 并保持旧页。在线页码只在对应读取成功时提交；当前页面撤权后的刷新仍执行拒绝清理，不扩大导航能力。快照仅接受当前监控面板的非空匹配请求令牌，保留真实会话复验与取消语义。新增真实 PostgreSQL 权限、数据范围、授权存储故障及单资源恢复、分页和旧快照隔离回归；不改变 HTTP 契约、采集方式、生产配置或调度。初次 CI 48952650721 通过依赖审计和严格编译，两个文件四处 Formatter 格式未通过；按实际日志修复，不改变授权逻辑及测试断言。不提前关闭 S1.2，前序主线验收及本 PR 精确 head 全部门禁通过后才合并。
 
+S1.2 第十三个切片验收补记：[PR #28](https://github.com/bruceblink/keystone-phoenix/pull/28) 精确 head `400049564e6a6715e37721ff8054dbdb7b170b5c` 的 [CI 48952780228](https://github.com/bruceblink/keystone-phoenix/actions/runs/48952780228) 成功：581 项默认测试、215 项集成测试，覆盖率 64.38%。Rebase 合并至 `1cb56a9b236cb50c8bd727b652587b7731929986`，源分支已删除；[主线 CI 48961177958](https://github.com/bruceblink/keystone-phoenix/actions/runs/48961177958) 完整复验及 Fly.io 部署成功。
+
+S1.2 第十四个切片（待 CI）：移除 AdminSupport 旧版无主体仪表盘、用户、部门、岗位、角色、菜单、配置、字典、公告及任务读取入口；OrganizationData 对缺少主体或空授权 options 明确拒绝，不再回退到无主体查询。仪表盘初始化、用户/部门列表和角色目录均使用带权限的主体；无主体 panel_access 关闭所有面板。LiveView 与 ProfileController 的个人资料读取及头像更新前读取使用当前主体的 SELF 范围；Role 成员读取目标复核使用带授权 options 的 Role.get_role/2。新增真实 PostgreSQL 个人资料自读、跨主体拒绝及空 options fail-closed 回归。该切片为 S1.2 最终读取旁路审计，不扩大权限或改变 HTTP 成功响应字段。
+
 退出门禁：无角色分配权限主体不能改变关联；REST、LiveView、领域服务受限主体的数据范围一致；正向授权、非法输入、存储故障、批量回滚均有真实回归。
 
 ### S2｜会话与事务一致性（待开发）

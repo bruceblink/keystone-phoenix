@@ -40,6 +40,8 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
     end
   end
 
+  def load_roles(_options), do: []
+
   @doc "读取角色列表并保留授权或数据库错误。"
   def load_roles_result(options) when is_list(options) and options != [] do
     fetcher = fn params -> Role.list_roles(params, options) end
@@ -101,6 +103,8 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
       {:error, _reason} -> []
     end
   end
+
+  def load_menus(_options), do: []
 
   @doc "读取菜单树并保留授权或数据库错误。"
   def load_menus_result(options) when is_list(options) and options != [] do

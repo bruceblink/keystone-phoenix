@@ -21,6 +21,15 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
     refute AdminSupport.panel_allowed?(socket, "users")
   end
 
+  test "panel visibility fails closed when the principal is absent" do
+    access = AdminSupport.panel_access(["user:read"], nil)
+    refute access["users"]
+    refute access["profile"]
+    refute access["overview"]
+
+    assert AdminSupport.panel_access(["user:read"], %{user_id: "subject", data_scope: "ALL"})["users"]
+  end
+
   test "permission managers do not bypass panel permission checks" do
     socket = %Phoenix.LiveView.Socket{
       assigns: %{current_user: %{}, permissions: ["permission:manage"]}
