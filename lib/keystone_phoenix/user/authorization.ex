@@ -52,12 +52,11 @@ defmodule KeystonePhoenix.User.Authorization do
     end
   end
 
-  @doc "Checks that a profile command targets the authenticated principal itself."
+  @doc "Checks that a profile command targets the authenticated principal within the profile resource scope."
   def authorize_self(id, options) do
     with {:ok, principal} <- principal_from_options(options),
          {:ok, target_id} <- Params.parse_uuid(id),
-         %Principal{} = subject <- Principal.from_user(principal),
-         true <- Authz.admin?(subject) or subject.subject_id == target_id do
+         true <- Authz.resource_scope_allowed?(principal, :profile, %{target_id: target_id}) do
       :ok
     else
       false -> {:error, :data_scope_denied}
