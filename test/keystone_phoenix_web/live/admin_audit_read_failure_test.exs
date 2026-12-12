@@ -52,10 +52,19 @@ defmodule KeystonePhoenixWeb.Live.AdminAuditReadFailureTest do
     assert :ok = Log.record_login_event(username, 1, "fixture")
 
     assert {:ok, operation} =
-             Log.create_operation_log(%{"requestModule" => "audit-fixture"}, actor, "/audit", "GET")
+             Log.create_operation_log(
+               %{"requestModule" => "audit-fixture"},
+               actor,
+               "/audit",
+               "GET"
+             )
 
     socket = cached_socket(actor, ["login-log:read"])
-    socket = Phoenix.Component.assign(socket, login_log_filter: %{"username" => username, "status" => "SUCCESS"})
+
+    socket =
+      Phoenix.Component.assign(socket,
+        login_log_filter: %{"username" => username, "status" => "SUCCESS"}
+      )
 
     assert {:noreply, login} = System.handle_event("refresh-logs", %{}, socket)
     assert [%{"username" => ^username}] = login.assigns.login_log_rows
@@ -71,7 +80,12 @@ defmodule KeystonePhoenixWeb.Live.AdminAuditReadFailureTest do
     assert restored.assigns.login_log_rows == []
     assert restored.assigns.login_log_total == 0
     assert restored.assigns.page_nums["login-logs"] == 1
-    assert Enum.any?(restored.assigns.operation_log_rows, &(&1["operationId"] == operation.operation_id))
+
+    assert Enum.any?(
+             restored.assigns.operation_log_rows,
+             &(&1["operationId"] == operation.operation_id)
+           )
+
     assert restored.assigns.log_feedback == nil
   end
 
@@ -108,7 +122,9 @@ defmodule KeystonePhoenixWeb.Live.AdminAuditReadFailureTest do
   end
 
   defp restore(socket, :login), do: AuditDeepLinks.restore_login_logs_from_deep_link(socket)
-  defp restore(socket, :operation), do: AuditDeepLinks.restore_operation_logs_from_deep_link(socket)
+
+  defp restore(socket, :operation),
+    do: AuditDeepLinks.restore_operation_logs_from_deep_link(socket)
 
   defp assert_cleared(rejected, original, kind, code) do
     {rows, total, panel, other_rows, other_total, other_panel} =
@@ -142,7 +158,11 @@ defmodule KeystonePhoenixWeb.Live.AdminAuditReadFailureTest do
         operation_log_rows: [%{"operationId" => "old-operation"}],
         operation_log_total: 5,
         login_log_filter: %{"username" => "", "status" => ""},
-        operation_log_filter: %{"actor" => actor.username, "action" => "", "resource" => "audit-fixture"},
+        operation_log_filter: %{
+          "actor" => actor.username,
+          "action" => "",
+          "resource" => "audit-fixture"
+        },
         page_nums: %{"login-logs" => 2, "operation-logs" => 2},
         page_sizes: %{"login-logs" => 20, "operation-logs" => 20}
       }
