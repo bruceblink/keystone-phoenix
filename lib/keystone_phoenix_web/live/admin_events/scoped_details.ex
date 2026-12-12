@@ -5,6 +5,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails do
 
   alias KeystonePhoenix.Department
   alias KeystonePhoenix.User
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   def edit_user(socket, user_id) do
@@ -82,6 +83,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails do
   end
 
   defp user_error(socket, user_id, reason) do
+    if ReadFailure.authorization_failure?(reason) do
+      ReadFailure.handle(socket, :user_rows, :user_feedback, reason, "没有读取权限")
+    else
+      user_target_error(socket, user_id, reason)
+    end
+  end
+
+  defp user_target_error(socket, user_id, reason) do
     old_rows = socket.assigns[:user_rows] || []
     rows = remaining_rows(old_rows, "userId", user_id, reason)
     total = socket.assigns[:user_total] || length(old_rows)
@@ -101,6 +110,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails do
   end
 
   defp department_error(socket, dept_id, reason) do
+    if ReadFailure.authorization_failure?(reason) do
+      ReadFailure.handle(socket, :dept_rows, :dept_feedback, reason, "没有读取权限")
+    else
+      department_target_error(socket, dept_id, reason)
+    end
+  end
+
+  defp department_target_error(socket, dept_id, reason) do
     rows = remaining_rows(socket.assigns[:dept_rows] || [], "deptId", dept_id, reason)
 
     assign(socket,

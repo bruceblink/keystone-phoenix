@@ -273,6 +273,7 @@ defmodule KeystonePhoenix.User do
   def profile(id, options) when is_list(options) do
     with :ok <- Authorization.authorize_self(id, options),
          {:ok, principal} <- Command.principal(options),
+         true <- Authz.resource_scope_allowed?(principal, :profile, %{target_id: id}),
          {:ok, user} <- get_user(id, principal) do
       user = user_to_map_with_relations(user, principal)
 
@@ -282,6 +283,9 @@ defmodule KeystonePhoenix.User do
          "roleName" => user["roleName"] || "",
          "postName" => user["postName"] || ""
        }}
+    else
+      false -> {:error, :data_scope_denied}
+      {:error, reason} -> {:error, reason}
     end
   end
 

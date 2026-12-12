@@ -2,6 +2,7 @@ defmodule KeystonePhoenix.User.Authorization do
   @moduledoc "Authorization checks for principal-aware user write commands."
 
   alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenix.Params
   alias KeystonePhoenix.User.RoleChange
 
@@ -51,11 +52,12 @@ defmodule KeystonePhoenix.User.Authorization do
     end
   end
 
-  @doc "Checks that a profile command targets the authenticated principal within the profile resource scope."
+  @doc "Checks that a profile command targets the authenticated principal itself."
   def authorize_self(id, options) do
     with {:ok, principal} <- principal_from_options(options),
          {:ok, target_id} <- Params.parse_uuid(id),
-         true <- Authz.resource_scope_allowed?(principal, :profile, %{target_id: target_id}) do
+         %Principal{} = subject <- Principal.from_user(principal),
+         true <- Authz.admin?(subject) or subject.subject_id == target_id do
       :ok
     else
       false -> {:error, :data_scope_denied}

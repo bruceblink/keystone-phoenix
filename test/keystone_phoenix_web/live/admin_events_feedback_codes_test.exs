@@ -44,7 +44,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.FeedbackCodesTest do
     %Phoenix.LiveView.Socket{
       assigns:
         Map.merge(
-          %{__changed__: %{}, current_user: %{}, permissions: []},
+          %{
+            __changed__: %{},
+            current_user: %{user_id: Ecto.UUID.generate(), data_scope: "ALL"},
+            permissions: []
+          },
           assigns
         )
     }

@@ -18,6 +18,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   alias KeystonePhoenixWeb.Live.AdminPages.Pagination
   alias KeystonePhoenix.User
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.MonitorSupport
   # 个人资料读取失败使用稳定错误码。
@@ -365,7 +366,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def monitor_access?(socket), do: MonitorSupport.access?(socket)
 
   def assign_profile(socket, refresh? \\ false) do
-    case User.profile(socket.assigns.current_user["userId"], authorization_options(socket)) do
+    case User.profile(current_user_id(socket), authorization_options(socket)) do
       {:ok, profile} ->
         profile_user = profile["user"] || profile
         dirty? = socket.assigns[:profile_dirty] == true
@@ -385,13 +386,24 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
           assign(socket, profile_form: profile_user, profile_dirty: false)
         end
 
-      _ ->
-        assign(socket, active_panel: "profile", profile_feedback: @profile_unavailable_feedback)
+      {:error, reason} ->
+        socket
+        |> assign(active_panel: "profile")
+        |> profile_read_failure(reason, "个人资料暂不可用，请重试")
     end
   rescue
     # 数据库读取异常时保留已有资料和加载状态，页面仍可重试。
     _error ->
       assign(socket, active_panel: "profile", profile_feedback: @profile_unavailable_feedback)
+  end
+
+  @doc "个人资料授权失败清空旧表单；其他读取故障保留已加载资料。"
+  def profile_read_failure(socket, reason, message) do
+    if ReadFailure.authorization_failure?(reason) do
+      ReadFailure.handle(socket, :profile_form, :profile_feedback, reason, message)
+    else
+      assign(socket, profile_feedback: @profile_unavailable_feedback)
+    end
   end
 
   defp profile_refresh_feedback(true, _refresh?),

@@ -5,6 +5,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Profile do
 
   alias KeystonePhoenix.{Upload, User}
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
   alias KeystonePhoenixWeb.Live.OperationAudit
 
@@ -75,8 +76,15 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Profile do
            profile_feedback: "个人资料已保存"
          )}
 
-      _ ->
-        {:noreply, assign(socket, profile_feedback: "个人资料已保存")}
+      {:error, reason} ->
+        socket =
+          if ReadFailure.authorization_failure?(reason) do
+            Support.profile_read_failure(socket, reason, "个人资料已保存，但授权读取失败，请重试")
+          else
+            assign(socket, profile_feedback: "个人资料已保存")
+          end
+
+        {:noreply, socket}
     end
   end
 
