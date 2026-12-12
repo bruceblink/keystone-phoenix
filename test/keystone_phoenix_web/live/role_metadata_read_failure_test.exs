@@ -13,7 +13,11 @@ defmodule KeystonePhoenixWeb.Live.RoleMetadataReadFailureTest do
     socket = cached_socket(actor, role, "ALL")
 
     assert {:noreply, updated} =
-             OrganizationRoleEditor.handle_event("edit-role", %{"role-id" => role.role_id}, socket)
+             OrganizationRoleEditor.handle_event(
+               "edit-role",
+               %{"role-id" => role.role_id},
+               socket
+             )
 
     assert updated.assigns.menu_rows == []
     assert updated.assigns.menu_role_codes == []

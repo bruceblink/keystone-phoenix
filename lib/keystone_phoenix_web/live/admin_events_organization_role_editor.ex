@@ -80,9 +80,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
             else
               socket
               |> ResourceDetails.reject(:role, role_id, reason)
-              |> assign(
-                role_feedback: Support.read_error_feedback(reason, "角色权限读取失败，请重试")
-              )
+              |> assign(role_feedback: Support.read_error_feedback(reason, "角色权限读取失败，请重试"))
             end
 
           {:noreply, socket}
