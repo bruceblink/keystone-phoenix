@@ -2,7 +2,10 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
   @moduledoc "管理后台组织数据的加载与展示字段映射。"
 
   alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Command
+  alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenix.Department
+  alias KeystonePhoenix.Identity
   alias KeystonePhoenix.Excel
   alias KeystonePhoenix.Menu
   alias KeystonePhoenix.Role
@@ -20,11 +23,16 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
 
   @doc "读取当前主体有权限且在数据范围内的部门列表。"
   def load_depts_result(actor) when is_map(actor) do
-    with true <- Authz.allowed?(actor, "department:read") do
-      rows = Department.list_depts(%{}, actor)
-      {:ok, Enum.map(rows, fn dept -> Map.put(dept, "depth", dept_depth(dept["ancestors"])) end)}
-    else
-      false -> {:error, :permission_denied}
+    cond do
+      not Identity.canonical?(Principal.scope_subject_id(actor)) ->
+        {:error, :authorization_required}
+
+      not Authz.allowed?(actor, "department:read") ->
+        {:error, :permission_denied}
+
+      true ->
+        rows = Department.list_depts(%{}, actor)
+        {:ok, Enum.map(rows, fn dept -> Map.put(dept, "depth", dept_depth(dept["ancestors"])) end)}
     end
   rescue
     _error -> {:error, :service_unavailable}
@@ -44,10 +52,14 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
 
   @doc "读取角色列表并保留授权或数据库错误。"
   def load_roles_result(options) when is_list(options) and options != [] do
-    fetcher = fn params -> Role.list_roles(params, options) end
+    if valid_authorization_options?(options) do
+      fetcher = fn params -> Role.list_roles(params, options) end
 
-    with {:ok, roles} <- Excel.all_rows_result(fetcher) do
-      {:ok, enrich_roles(roles)}
+      with {:ok, roles} <- Excel.all_rows_result(fetcher) do
+        {:ok, enrich_roles(roles)}
+      end
+    else
+      {:error, :authorization_required}
     end
   rescue
     _error -> {:error, :service_unavailable}
@@ -58,13 +70,17 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
   @doc "读取角色当前页，并返回筛选后的总数量。"
   def load_roles_page_result(options, params)
       when is_list(options) and options != [] and is_map(params) do
-    result = Role.list_roles(params, options)
+    if valid_authorization_options?(options) do
+      result = Role.list_roles(params, options)
 
-    case result do
-      {:ok, %{rows: rows, total: total}} -> {:ok, %{rows: enrich_roles(rows), total: total}}
-      %{rows: rows, total: total} -> {:ok, %{rows: enrich_roles(rows), total: total}}
-      {:error, reason} -> {:error, reason}
-      _other -> {:error, :invalid_page}
+      case result do
+        {:ok, %{rows: rows, total: total}} -> {:ok, %{rows: enrich_roles(rows), total: total}}
+        %{rows: rows, total: total} -> {:ok, %{rows: enrich_roles(rows), total: total}}
+        {:error, reason} -> {:error, reason}
+        _other -> {:error, :invalid_page}
+      end
+    else
+      {:error, :authorization_required}
     end
   rescue
     _error -> {:error, :service_unavailable}
@@ -108,18 +124,29 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
 
   @doc "读取菜单树并保留授权或数据库错误。"
   def load_menus_result(options) when is_list(options) and options != [] do
-    result = Menu.list_menus(%{}, options)
+    if valid_authorization_options?(options) do
+      result = Menu.list_menus(%{}, options)
 
-    case result do
-      {:ok, menus} when is_list(menus) -> {:ok, menu_tree_rows(menus)}
-      {:error, reason} -> {:error, reason}
-      _other -> {:error, :invalid_page}
+      case result do
+        {:ok, menus} when is_list(menus) -> {:ok, menu_tree_rows(menus)}
+        {:error, reason} -> {:error, reason}
+        _other -> {:error, :invalid_page}
+      end
+    else
+      {:error, :authorization_required}
     end
   rescue
     _error -> {:error, :service_unavailable}
   end
 
   def load_menus_result(_options), do: {:error, :authorization_required}
+
+  defp valid_authorization_options?(options) do
+    case Command.principal(options) do
+      {:ok, principal} -> Identity.canonical?(Principal.scope_subject_id(principal))
+      _ -> false
+    end
+  end
 
   @doc "按父级关系展开菜单树，并为每个节点补充层级字段。"
   def menu_tree_rows(menus) when is_list(menus), do: enrich_menus(menus)

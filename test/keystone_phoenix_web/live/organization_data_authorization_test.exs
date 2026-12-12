@@ -28,6 +28,21 @@ defmodule KeystonePhoenixWeb.Live.OrganizationDataAuthorizationTest do
     assert AdminSupport.load_dict_data("system_status", []) == []
   end
 
+  test "a permission snapshot without a canonical subject is rejected" do
+    options = [
+      authorization: %{
+        principal: %{permissions: ["role:read", "menu:read"], data_scope: "ALL"}
+      }
+    ]
+
+    assert {:error, :authorization_required} = OrganizationData.load_roles_result(options)
+    assert {:error, :authorization_required} = OrganizationData.load_menus_result(options)
+
+    assert AdminSupport.load_posts(options) == []
+    assert AdminSupport.load_users_for_user(%{permissions: ["user:read"], data_scope: "ALL"}) == []
+    assert AdminSupport.load_depts_for_user(%{permissions: ["department:read"], data_scope: "ALL"}) == []
+  end
+
   test "department loader requires the department read permission" do
     assert {:error, :permission_denied} =
              OrganizationData.load_depts_result(%{

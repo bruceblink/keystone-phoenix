@@ -2,7 +2,6 @@ defmodule KeystonePhoenix.User.Authorization do
   @moduledoc "Authorization checks for principal-aware user write commands."
 
   alias KeystonePhoenix.Authz
-  alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenix.Params
   alias KeystonePhoenix.User.RoleChange
 
