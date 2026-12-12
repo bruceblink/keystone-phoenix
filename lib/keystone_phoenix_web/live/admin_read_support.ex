@@ -82,7 +82,14 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   @doc "读取组织、角色和菜单数据，并保留刷新失败结果。"
   def departments(socket) do
     if Support.permission_socket?(socket, "department:read") do
-      OrganizationData.load_depts_result(socket.assigns.current_user)
+      actor =
+        Map.put(
+          socket.assigns.current_user,
+          :permissions,
+          List.wrap(socket.assigns[:permissions])
+        )
+
+      OrganizationData.load_depts_result(actor)
     else
       {:error, :permission_denied}
     end

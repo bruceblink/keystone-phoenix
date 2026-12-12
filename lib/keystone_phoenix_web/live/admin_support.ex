@@ -178,6 +178,8 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def load_configs(options) when is_list(options) and options != [],
     do: load_authorized(&Config.list_configs/2, options)
 
+  def load_configs(_options), do: []
+
   def load_configs_for_socket(socket), do: load_configs(authorization_options(socket))
 
   @doc "读取系统配置并保留失败结果，供 LiveView 刷新反馈使用。"
@@ -195,12 +197,16 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def load_job_logs(options) when is_list(options) and options != [],
     do: load_authorized(&Job.list_job_logs/2, options)
 
+  def load_job_logs(_options), do: []
+
   def load_job_logs_for_socket(socket), do: load_job_logs(authorization_options(socket))
 
   def load_job_logs_for_socket_result(socket), do: AdminReadSupport.job_logs(socket)
 
   def load_notices(options) when is_list(options) and options != [],
     do: load_authorized(&Notice.list_notices/2, options)
+
+  def load_notices(_options), do: []
 
   def load_notices_for_socket(socket), do: load_notices(authorization_options(socket))
 
@@ -214,6 +220,8 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
 
   def load_dict_data(dict_type, options) when is_list(options) and options != [],
     do: load_authorized(&Dictionary.list_dict_data/2, options, %{"dictType" => dict_type})
+
+  def load_dict_data(_dict_type, _options), do: []
 
   def load_dict_data_for_socket(socket, dict_type) do
     if dict_type_allowed?(socket, dict_type),
@@ -241,6 +249,8 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   @doc "读取字典类型和条目并保留失败结果，供 LiveView 刷新反馈使用。"
   def load_dictionary_for_socket_result(socket, selected, params \\ %{}),
     do: AdminReadSupport.dictionary(socket, selected, params)
+
+  def load_dictionary(_selected, []), do: empty_dictionary()
 
   def load_dictionary(selected, options) when is_list(options) and options != [],
     do: load_dictionary(selected, options, %{})

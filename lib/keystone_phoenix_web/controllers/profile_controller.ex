@@ -23,12 +23,26 @@ defmodule KeystonePhoenixWeb.ProfileController do
 
   @doc "Returns the authenticated user's profile."
   def show(conn, _params) do
-    case User.profile(conn.assigns.current_user.user_id) do
+    options = [authorization: %{principal: conn.assigns.current_user}]
+
+    case User.profile(conn.assigns.current_user.user_id, options) do
       {:ok, %{"user" => user}} ->
         json(conn, ApiResponse.ok(NativeObservabilityContract.profile(user)))
 
       {:error, :not_found} ->
         render_error(conn, :not_found)
+
+      {:error, :permission_denied} ->
+        render_error(conn, :permission_denied)
+
+      {:error, :data_scope_denied} ->
+        render_error(conn, :data_scope_denied)
+
+      {:error, :authorization_unavailable} ->
+        render_error(conn, :unavailable)
+
+      {:error, :authorization_required} ->
+        render_error(conn, :permission_denied)
     end
   end
 
@@ -78,7 +92,7 @@ defmodule KeystonePhoenixWeb.ProfileController do
 
   @doc "Uploads an avatar using the original multipart avatarfile contract."
   def update_avatar(conn, %{"avatarfile" => %Plug.Upload{} = upload}) do
-    with {:ok, current_user} <- User.get_user(conn.assigns.current_user.user_id),
+    with {:ok, current_user} <- User.get_user(conn.assigns.current_user.user_id, conn.assigns.current_user),
          {:ok, avatar_url} <- Upload.store_avatar(upload) do
       case User.update_avatar(
              conn.assigns.current_user.user_id,
@@ -131,6 +145,18 @@ defmodule KeystonePhoenixWeb.ProfileController do
 
   def update_avatar(conn, %{"avatarfile" => _invalid}), do: render_error(conn, :invalid_upload)
   def update_avatar(conn, _params), do: render_error(conn, :profile_avatar_required)
+
+  defp render_error(conn, :permission_denied) do
+    conn
+    |> put_status(:forbidden)
+    |> json(ApiResponse.error(:permission_denied, "没有个人资料读取权限"))
+  end
+
+  defp render_error(conn, :data_scope_denied) do
+    conn
+    |> put_status(:forbidden)
+    |> json(ApiResponse.error(:data_scope_denied, "没有个人资料数据范围"))
+  end
 
   defp render_error(conn, :not_found) do
     conn |> put_status(:not_found) |> json(ApiResponse.error(:resource_not_found, "找不到当前用户"))
