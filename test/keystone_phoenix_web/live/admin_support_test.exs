@@ -27,7 +27,21 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
     refute access["profile"]
     refute access["overview"]
 
-    assert AdminSupport.panel_access(["user:read"], %{user_id: "subject", data_scope: "ALL"})["users"]
+    assert
+             AdminSupport.panel_access(
+               ["user:read"],
+               %{user_id: "00000000-0000-7000-8000-000000000001", data_scope: "ALL"}
+             )["users"]
+  end
+
+  test "permission snapshot without a canonical principal cannot authorize reads" do
+    socket = %Phoenix.LiveView.Socket{
+      assigns: %{current_user: %{}, permissions: ["user:read", "permission:manage"]}
+    }
+
+    refute AdminSupport.permission_socket?(socket, "user:read")
+    assert AdminSupport.authorization_options(socket) == []
+    refute AdminSupport.panel_allowed?(socket, "users")
   end
 
   test "permission managers do not bypass panel permission checks" do

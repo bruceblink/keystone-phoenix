@@ -3,7 +3,9 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   import Phoenix.Component, only: [assign: 2]
   alias KeystonePhoenix.Auth.ApiKey
   alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Command
   alias KeystonePhoenix.Authz.Principal
+  alias KeystonePhoenix.Identity
   alias KeystonePhoenix.Config
   alias KeystonePhoenix.Dictionary
   alias KeystonePhoenix.Excel
@@ -90,7 +92,9 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     options = [authorization: %{principal: principal}]
     dictionary = if access["dicts"], do: load_dictionary("", options), else: empty_dictionary()
 
-    role_scope_allowed = Authz.resource_scope_allowed?(principal, :role)
+    role_scope_allowed =
+      Identity.canonical?(Principal.scope_subject_id(principal)) and
+        Authz.resource_scope_allowed?(principal, :role)
 
     role_directory =
       if role_scope_allowed and "role:read" in permissions,
@@ -118,7 +122,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
 
   @doc "Returns panel visibility for a permission list."
   def panel_access(permissions, user) when is_list(permissions) and is_map(user) do
-    if is_binary(Principal.scope_subject_id(user)) do
+    if Identity.canonical?(Principal.scope_subject_id(user)) do
       Enum.into(@panel_permissions, %{}, fn {panel, required} ->
         {panel,
          Enum.any?(required, &(&1 in permissions)) and
@@ -142,7 +146,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def load_users_for_user(user, params \\ %{})
 
   def load_users_for_user(user, params) when is_map(user) and is_map(params) do
-    if Authz.allowed?(user, "user:read"),
+    if Identity.canonical?(Principal.scope_subject_id(user)) and Authz.allowed?(user, "user:read"),
       do: load_all(fn page -> User.list_users(page, user) end, params),
       else: []
   end
@@ -280,9 +284,20 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   defp load_all(fetcher, params), do: Excel.all_rows(fetcher, params)
 
   defp load_authorized(fetcher, options, params \\ %{}) do
-    case Excel.all_rows_result(fn page -> fetcher.(page, options) end, params) do
-      {:ok, rows} -> rows
-      {:error, _reason} -> []
+    if valid_authorization_options?(options) do
+      case Excel.all_rows_result(fn page -> fetcher.(page, options) end, params) do
+        {:ok, rows} -> rows
+        {:error, _reason} -> []
+      end
+    else
+      []
+    end
+  end
+
+  defp valid_authorization_options?(options) do
+    case Command.principal(options) do
+      {:ok, principal} -> Identity.canonical?(Principal.scope_subject_id(principal))
+      _ -> false
     end
   end
 
@@ -308,7 +323,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   end
 
   def load_depts_for_user(user) when is_map(user) do
-    if Authz.allowed?(user, "department:read"),
+    if Identity.canonical?(Principal.scope_subject_id(user)) and Authz.allowed?(user, "department:read"),
       do: OrganizationData.load_depts(user),
       else: []
   end
@@ -436,24 +451,28 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
       (socket.assigns[:current_user] || %{})
       |> Map.put(:permissions, List.wrap(socket.assigns[:permissions]))
 
-    authorization = %{principal: principal}
+    if Identity.canonical?(Principal.scope_subject_id(principal)) do
+      authorization = %{principal: principal}
 
-    authorization =
-      if is_binary(permission),
-        do: Map.put(authorization, :permission, permission),
-        else: authorization
+      authorization =
+        if is_binary(permission),
+          do: Map.put(authorization, :permission, permission),
+          else: authorization
 
-    [authorization: authorization]
+      [authorization: authorization]
+    else
+      []
+    end
   end
 
   @doc "Checks a permission retained by the authenticated LiveView session."
   def permission_socket?(socket, permission) when is_binary(permission) do
     case socket.assigns[:current_user] do
       user when is_map(user) ->
-        Authz.allowed?(
-          Map.put(user, :permissions, List.wrap(socket.assigns[:permissions])),
-          permission
-        )
+        principal = Map.put(user, :permissions, List.wrap(socket.assigns[:permissions]))
+
+        Identity.canonical?(Principal.scope_subject_id(principal)) and
+          Authz.allowed?(principal, permission)
 
       _ ->
         false
