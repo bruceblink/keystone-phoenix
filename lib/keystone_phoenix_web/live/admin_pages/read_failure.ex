@@ -150,6 +150,25 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.ReadFailure do
     |> reset_pages(["operation-logs"])
   end
 
+  defp clear(socket, rows_key, feedback) when rows_key in [:job_rows, :job_log_rows] do
+    socket
+    |> assign(
+      job_rows: [],
+      job_total: 0,
+      selected_job_ids: [],
+      selected_job_id: nil,
+      selected_job: nil,
+      job_form: Forms.empty_job_form(),
+      job_log_rows: [],
+      job_log_total: 0,
+      job_log_loaded_page: nil,
+      job_feedback: feedback,
+      job_log_feedback: feedback
+    )
+    |> reset_pages(["jobs", "job-logs"])
+    |> close_modal(["job", "job-delete"])
+  end
+
   defp clear(socket, rows_key, _feedback), do: assign(socket, rows_key, [])
 
   defp reset_pages(socket, panels) do

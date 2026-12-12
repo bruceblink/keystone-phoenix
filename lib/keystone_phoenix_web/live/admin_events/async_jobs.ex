@@ -5,10 +5,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs do
 
   alias KeystonePhoenix.Job
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
+  alias KeystonePhoenixWeb.Live.AdminEvents.OperationsSelection
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
-
-  @denied_reasons [:permission_denied, :data_scope_denied, :authorization_required]
 
   # 仅消费本次登录仍登记的请求；注销会清除登记，重复完成消息也不会再次刷新。
   def handle_info(request, job_id, result, socket) do
@@ -59,16 +59,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs do
       {:ok, result} ->
         assign(socket, job_rows: result.rows, job_total: result.total)
 
-      {:error, reason} when reason in @denied_reasons ->
-        assign(socket,
-          job_rows: [],
-          job_total: 0,
-          selected_job_ids: [],
-          job_feedback: Support.read_error_feedback(reason, "没有任务读取权限")
-        )
-
       {:error, reason} ->
-        assign(socket, job_feedback: Support.read_error_feedback(reason, "任务列表读取失败，请重试"))
+        ReadFailure.handle(socket, :job_rows, :job_feedback, reason, "任务列表读取失败，请重试")
     end
   end
 
@@ -89,12 +81,18 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs do
             job_log_feedback: nil
           )
         else
-          {:error, reason} when reason in @denied_reasons or reason == :not_found ->
-            clear_detail(socket, reason)
+          {:error, :not_found} ->
+            socket
+            |> OperationsSelection.read_failure(job_id, :job_log_feedback, :not_found, "任务详情不可读取")
+            |> assign(selected_job_id: nil)
 
           {:error, reason} ->
-            assign(socket,
-              job_log_feedback: Support.read_error_feedback(reason, "任务日志读取失败，请重试")
+            OperationsSelection.read_failure(
+              socket,
+              job_id,
+              :job_log_feedback,
+              reason,
+              "任务日志读取失败，请重试"
             )
         end
 
@@ -118,24 +116,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs do
       )
     else
       {:error, reason} ->
-        assign(socket,
+        ReadFailure.handle(socket, :job_log_rows, :job_log_feedback, reason, "任务日志读取失败，请重试",
           job_log_rows: [],
           job_log_total: 0,
-          job_log_loaded_page: nil,
-          job_log_feedback: Support.read_error_feedback(reason, "任务日志读取失败，请重试")
+          job_log_loaded_page: nil
         )
     end
-  end
-
-  defp clear_detail(socket, reason) do
-    assign(socket,
-      selected_job: nil,
-      selected_job_id: nil,
-      job_log_rows: [],
-      job_log_total: 0,
-      job_log_loaded_page: nil,
-      job_log_feedback: Support.read_error_feedback(reason, "任务详情不可读取")
-    )
   end
 
   defp result_feedback(:ok), do: "任务已执行并写入运行日志"

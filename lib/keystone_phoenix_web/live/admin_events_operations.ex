@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
   alias KeystonePhoenix.Monitor
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminPages.FilterNavigation
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminEvents.OperationsDeletion
   alias KeystonePhoenixWeb.Live.AdminEvents.OperationsRun
   alias KeystonePhoenixWeb.Live.AdminEvents.OperationsSelection
@@ -14,7 +15,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
   alias KeystonePhoenixWeb.Live.OperationAudit
 
   def handle_event("refresh-jobs", _params, socket) do
-    if Support.panel_allowed?(socket, "jobs") do
+    if Support.authenticated_socket?(socket) do
       case ReadSupport.jobs_page(socket, job_page_params(socket, 1, current_job_filter(socket))) do
         {:ok, page} ->
           {:noreply,
@@ -24,7 +25,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
              selected_job_ids: [],
              selected_job_id: nil,
              selected_job: nil,
+             job_log_rows: [],
+             job_log_total: 0,
              job_log_loaded_page: nil,
+             job_log_feedback: nil,
              page_nums: Map.put(socket.assigns.page_nums, "jobs", 1),
              job_form: Support.empty_job_form(),
              job_feedback: nil,
@@ -34,9 +38,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
 
         {:error, reason} ->
           {:noreply,
-           assign(socket,
-             job_feedback: Support.read_error_feedback(reason, "任务列表刷新失败，请重试")
-           )}
+           ReadFailure.handle(socket, :job_rows, :job_feedback, reason, "任务列表刷新失败，请重试")}
       end
     else
       {:noreply, socket}
@@ -44,7 +46,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
   end
 
   def handle_event("filter-jobs", params, socket) do
-    if Support.panel_allowed?(socket, "jobs") do
+    if Support.authenticated_socket?(socket) do
       filter = %{"keyword" => String.trim(to_string(params["jobKeyword"] || ""))}
 
       socket =
@@ -53,7 +55,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
           selected_job_ids: [],
           selected_job_id: nil,
           selected_job: nil,
-          job_log_loaded_page: nil
+          job_log_rows: [],
+          job_log_total: 0,
+          job_log_loaded_page: nil,
+          job_log_feedback: nil
         )
 
       {:noreply, refresh_job_page(socket, 1)}
@@ -150,7 +155,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
 
   def handle_event("edit-job", %{"job-id" => job_id}, socket) do
     if Support.permission_socket?(socket, "job:update") do
-      case Job.get_job(job_id, Support.authorization_options(socket, "job:read")) do
+      case ReadSupport.job_detail(socket, job_id) do
         {:ok, job} ->
           {:noreply,
            assign(socket,
@@ -161,14 +166,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
            )}
 
         {:error, reason} ->
-          feedback =
+          message =
             case reason do
-              :permission_denied -> Feedback.error(:permission_denied, "没有操作权限")
-              :data_scope_denied -> Feedback.error(:data_scope_denied, "没有数据权限")
-              other -> Support.read_error_feedback(other, "找不到指定任务")
+              :permission_denied -> "没有操作权限"
+              :data_scope_denied -> "没有数据权限"
+              _other -> "找不到指定任务"
             end
 
-          {:noreply, assign(socket, job_feedback: feedback)}
+          {:noreply, OperationsSelection.read_failure(socket, job_id, :job_feedback, reason, message)}
       end
     else
       {:noreply, socket}
@@ -274,14 +279,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
   end
 
   def handle_event("refresh-job-logs", _params, socket) do
-    if Support.panel_allowed?(socket, "job-logs") and socket.assigns.selected_job_id do
-      case ReadSupport.job_logs_page(
-             socket,
-             job_log_page_params(socket, socket.assigns.selected_job_id, 1)
-           ) do
-        {:ok, page} ->
+    if Support.authenticated_socket?(socket) and socket.assigns.selected_job_id do
+      job_id = socket.assigns.selected_job_id
+
+      case read_job_with_logs(socket, job_id, 1) do
+        {:ok, job, page} ->
           {:noreply,
            assign(socket,
+             selected_job: Job.job_to_map(job),
              job_log_rows: page.rows,
              job_log_total: page.total,
              page_nums: Map.put(socket.assigns.page_nums, "job-logs", 1),
@@ -292,13 +297,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
 
         {:error, reason} ->
           {:noreply,
-           assign(socket,
-             job_log_feedback:
-               Support.read_error_feedback(
-                 reason,
-                 "任务日志刷新失败，当前仍显示上一次成功读取的数据。请重试。"
-               )
-           )}
+           job_log_read_failure(socket, job_id, reason, "刷新")}
       end
     else
       {:noreply, socket}
@@ -386,7 +385,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
   def restore_selected_job_if_needed(socket, _panel), do: {:noreply, socket}
 
   defp select_job(socket, job_id, push?, requested_log_page) do
-    if Support.panel_allowed?(socket, "jobs") do
+    if Support.authenticated_socket?(socket) do
       # 切换详情时先清除旧任务数据，读取失败也不能把旧任务显示成当前任务。
       socket =
         assign(socket,
@@ -399,7 +398,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
           job_log_feedback: nil
         )
 
-      with {:ok, job} <- Job.get_job(job_id, Support.authorization_options(socket, "job:read")),
+      with {:ok, job} <- ReadSupport.job_detail(socket, job_id),
            {:ok, page, page_number} <-
              load_selected_job_log_page(socket, job_id, requested_log_page) do
         socket =
@@ -422,11 +421,18 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
       else
         {:error, reason} ->
           socket =
-            assign(socket,
-              job_log_feedback: Support.read_error_feedback(reason, "无法读取所选任务或执行日志，请重试")
+            OperationsSelection.read_failure(
+              socket,
+              job_id,
+              :job_log_feedback,
+              reason,
+              "无法读取所选任务或执行日志，请重试"
             )
 
-          socket = if push?, do: push_jobs_path(socket, job_id), else: socket
+          socket =
+            if push? and not ReadFailure.authorization_failure?(reason),
+              do: push_jobs_path(socket, job_id),
+              else: socket
           {:noreply, socket}
       end
     else
@@ -516,7 +522,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
         |> push_jobs_path(socket.assigns[:selected_job_id])
 
       {:error, reason} ->
-        assign(socket, job_feedback: Support.read_error_feedback(reason, "任务列表读取失败，请重试"))
+        ReadFailure.handle(socket, :job_rows, :job_feedback, reason, "任务列表读取失败，请重试")
     end
   end
 
@@ -533,10 +539,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
   defp paginate_job_logs(socket, page) do
     with {page_number, ""} when page_number > 0 <- Integer.parse(to_string(page)),
          job_id when is_binary(job_id) <- socket.assigns.selected_job_id,
-         {:ok, result} <-
-           ReadSupport.job_logs_page(socket, job_log_page_params(socket, job_id, page_number)) do
+         {:ok, job, result} <- read_job_with_logs(socket, job_id, page_number) do
       {:noreply,
        assign(socket,
+         selected_job: Job.job_to_map(job),
          job_log_rows: result.rows,
          job_log_total: result.total,
          job_log_loaded_page: page_number,
@@ -546,17 +552,28 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
        |> push_jobs_path(job_id)}
     else
       {:error, reason} ->
-        {:noreply,
-         assign(socket,
-           job_log_feedback:
-             Support.read_error_feedback(
-               reason,
-               "任务日志分页读取失败，当前仍显示上一次成功读取的数据。请重试。"
-             )
-         )}
+        {:noreply, job_log_read_failure(socket, socket.assigns.selected_job_id, reason, "分页读取")}
 
       _ ->
         {:noreply, socket}
     end
+  end
+
+  defp read_job_with_logs(socket, job_id, page) do
+    with {:ok, job} <- ReadSupport.job_detail(socket, job_id),
+         {:ok, logs} <- ReadSupport.job_logs_page(socket, job_log_page_params(socket, job_id, page)) do
+      {:ok, job, logs}
+    end
+  end
+
+  defp job_log_read_failure(socket, job_id, reason, action) do
+    message =
+      if ReadFailure.authorization_failure?(reason) or reason == :not_found do
+        "任务日志#{action}失败，已清空不可读取的数据。请重试。"
+      else
+        "任务日志#{action}失败，当前仍显示上一次成功读取的数据。请重试。"
+      end
+
+    OperationsSelection.read_failure(socket, job_id, :job_log_feedback, reason, message)
   end
 end
