@@ -118,7 +118,7 @@ defmodule KeystonePhoenixWeb.ProfileController do
   end
 
   def update_avatar(conn, %{"avatar" => avatar}) when is_binary(avatar) do
-    with {:ok, current_user} <- User.get_user(conn.assigns.current_user.user_id) do
+    with {:ok, current_user} <- User.get_user(conn.assigns.current_user.user_id, conn.assigns.current_user) do
       case User.update_avatar(
              conn.assigns.current_user.user_id,
              avatar,
