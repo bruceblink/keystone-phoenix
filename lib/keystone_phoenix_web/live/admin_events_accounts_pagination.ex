@@ -28,8 +28,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AccountsPagination do
        )}
     else
       {:error, reason} ->
-        {:noreply,
-         ReadFailure.handle(socket, :user_rows, :user_feedback, reason, "用户列表翻页失败，请重试")}
+        {:noreply, ReadFailure.handle(socket, :user_rows, :user_feedback, reason, "用户列表翻页失败，请重试")}
 
       _ ->
         {:noreply, socket}
