@@ -32,7 +32,8 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
 
       true ->
         rows = Department.list_depts(%{}, actor)
-        {:ok, Enum.map(rows, fn dept -> Map.put(dept, "depth", dept_depth(dept["ancestors"])) end)}
+        {:ok,
+         Enum.map(rows, fn dept -> Map.put(dept, "depth", dept_depth(dept["ancestors"])) end)}
     end
   rescue
     _error -> {:error, :service_unavailable}

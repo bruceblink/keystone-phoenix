@@ -92,7 +92,8 @@ defmodule KeystonePhoenixWeb.ProfileController do
 
   @doc "Uploads an avatar using the original multipart avatarfile contract."
   def update_avatar(conn, %{"avatarfile" => %Plug.Upload{} = upload}) do
-    with {:ok, current_user} <- User.get_user(conn.assigns.current_user.user_id, conn.assigns.current_user),
+    with {:ok, current_user} <-
+           User.get_user(conn.assigns.current_user.user_id, conn.assigns.current_user),
          {:ok, avatar_url} <- Upload.store_avatar(upload) do
       case User.update_avatar(
              conn.assigns.current_user.user_id,
@@ -118,7 +119,8 @@ defmodule KeystonePhoenixWeb.ProfileController do
   end
 
   def update_avatar(conn, %{"avatar" => avatar}) when is_binary(avatar) do
-    with {:ok, current_user} <- User.get_user(conn.assigns.current_user.user_id, conn.assigns.current_user) do
+    with {:ok, current_user} <-
+           User.get_user(conn.assigns.current_user.user_id, conn.assigns.current_user) do
       case User.update_avatar(
              conn.assigns.current_user.user_id,
              avatar,

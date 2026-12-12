@@ -181,6 +181,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
 
   @doc "读取岗位列表并保留失败结果，供 LiveView 刷新反馈使用。"
   def load_posts_for_socket_result(socket), do: AdminReadSupport.posts(socket)
+
   def load_configs(options) when is_list(options) and options != [],
     do: load_authorized(&Config.list_configs/2, options)
 
@@ -323,9 +324,10 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   end
 
   def load_depts_for_user(user) when is_map(user) do
-    if Identity.canonical?(Principal.scope_subject_id(user)) and Authz.allowed?(user, "department:read"),
-      do: OrganizationData.load_depts(user),
-      else: []
+    if Identity.canonical?(Principal.scope_subject_id(user)) and
+         Authz.allowed?(user, "department:read"),
+       do: OrganizationData.load_depts(user),
+       else: []
   end
 
   def load_depts_for_user(_user), do: []
