@@ -55,7 +55,11 @@ defmodule KeystonePhoenixWeb.Live.AdminDictionaryReadFailureTest do
     authorized = Phoenix.Component.assign(rejected, permissions: ["dictionary:read"])
 
     assert {:noreply, restored} =
-             Audit.handle_event("filter-dict-types", %{"dictTypeKeyword" => type.dict_type}, authorized)
+             Audit.handle_event(
+               "filter-dict-types",
+               %{"dictTypeKeyword" => type.dict_type},
+               authorized
+             )
 
     assert restored.assigns.dict_feedback == nil
     assert restored.assigns.selected_dict_type == type.dict_type
@@ -80,7 +84,13 @@ defmodule KeystonePhoenixWeb.Live.AdminDictionaryReadFailureTest do
     assert failed.assigns.page_nums == socket.assigns.page_nums
 
     rejected =
-      ReadFailure.handle(socket, :dict_data_rows, :dict_feedback, :authorization_unavailable, "读取失败")
+      ReadFailure.handle(
+        socket,
+        :dict_data_rows,
+        :dict_feedback,
+        :authorization_unavailable,
+        "读取失败"
+      )
 
     assert_cleared(rejected, socket, "service_unavailable")
   end
