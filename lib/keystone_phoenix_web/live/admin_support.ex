@@ -55,36 +55,6 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     "monitor" => :session
   }
 
-  def load_dashboard do
-    dictionary = load_dictionary("")
-    role_directory = RoleDirectory.load([])
-
-    %{
-      user_rows: load_users(),
-      dept_rows: load_depts(),
-      post_rows: load_posts(),
-      role_rows: role_directory.rows,
-      role_directory_feedback: role_directory.feedback,
-      selected_role_ids: [],
-      selected_role_id: "",
-      selected_role_name: "",
-      allocated_role_user_rows: [],
-      unallocated_role_user_rows: [],
-      role_user_totals: %{allocated: 0, unallocated: 0},
-      role_user_feedback: nil,
-      menu_rows: load_menus(),
-      notice_rows: load_notices(),
-      selected_notice_ids: [],
-      notice_filter: %{"title" => "", "published" => "all"},
-      config_rows: load_configs(),
-      dict_type_rows: dictionary.types,
-      dict_data_rows: dictionary.data,
-      selected_dict_type: dictionary.selected,
-      job_rows: load_jobs(),
-      job_log_rows: load_job_logs()
-    }
-  end
-
   def empty_dashboard,
     do: %{
       user_rows: [],
@@ -112,14 +82,15 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     }
 
   @doc "Loads only list data granted to the current LiveView principal."
-  def load_dashboard_for_permissions(user, permissions) do
-    access = panel_access(permissions, user)
+  def load_dashboard_for_permissions(user, permissions)
+      when is_map(user) and is_list(permissions) do
+    principal = Map.put(user, :permissions, permissions)
+    access = panel_access(permissions, principal)
     dashboard = empty_dashboard()
-    options = [authorization: %{principal: Map.put(user, :permissions, permissions)}]
+    options = [authorization: %{principal: principal}]
     dictionary = if access["dicts"], do: load_dictionary("", options), else: empty_dictionary()
 
-    role_scope_allowed =
-      Authz.resource_scope_allowed?(Map.put(user, :permissions, permissions), :role)
+    role_scope_allowed = Authz.resource_scope_allowed?(principal, :role)
 
     role_directory =
       if role_scope_allowed and "role:read" in permissions,
@@ -127,13 +98,13 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
         else: RoleDirectory.empty()
 
     dashboard
-    |> Map.put(:dept_rows, if(access["depts"], do: load_depts_for_user(user), else: []))
+    |> Map.put(:dept_rows, if(access["depts"], do: load_depts_for_user(principal), else: []))
     |> Map.put(:post_rows, if(access["posts"], do: load_posts(options), else: []))
     |> Map.put(:role_rows, role_directory.rows)
     |> Map.put(:role_directory_feedback, role_directory.feedback)
     |> Map.put(:role_scope_allowed, role_scope_allowed)
     |> Map.put(:menu_rows, if(access["menus"], do: load_menus(options), else: []))
-    |> Map.put(:user_rows, if(access["users"], do: load_users_for_user(user), else: []))
+    |> Map.put(:user_rows, if(access["users"], do: load_users_for_user(principal), else: []))
     |> Map.put(:config_rows, if(access["configs"], do: load_configs(options), else: []))
     |> Map.put(:dict_type_rows, dictionary.types)
     |> Map.put(:dict_data_rows, dictionary.data)
@@ -143,22 +114,38 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     |> Map.put(:job_log_rows, if(access["job-logs"], do: load_job_logs(options), else: []))
   end
 
+  def load_dashboard_for_permissions(_user, _permissions), do: empty_dashboard()
+
   @doc "Returns panel visibility for a permission list."
-  def panel_access(permissions, user \\ nil) do
-    Enum.into(@panel_permissions, %{}, fn {panel, required} ->
-      {panel,
-       Enum.any?(required, &(&1 in List.wrap(permissions))) and
-         scope_panel_allowed?(user, panel, permissions)}
-    end)
-    |> Map.put("overview", true)
-    |> Map.put("profile", true)
+  def panel_access(permissions, user) when is_list(permissions) and is_map(user) do
+    if is_binary(Principal.scope_subject_id(user)) do
+      Enum.into(@panel_permissions, %{}, fn {panel, required} ->
+        {panel,
+         Enum.any?(required, &(&1 in permissions)) and
+           scope_panel_allowed?(user, panel, permissions)}
+      end)
+      |> Map.put("overview", true)
+      |> Map.put("profile", true)
+    else
+      denied_panel_access()
+    end
   end
 
-  def load_users(params \\ %{}), do: load_all(&User.list_users/1, params)
+  def panel_access(_permissions, _user), do: denied_panel_access()
 
-  def load_users_for_user(user, params \\ %{}) do
-    load_all(fn page -> User.list_users(page, user) end, params)
+  defp denied_panel_access do
+    Enum.into(@panel_permissions, %{}, fn {panel, _required} -> {panel, false} end)
+    |> Map.put("overview", false)
+    |> Map.put("profile", false)
   end
+
+  def load_users_for_user(user, params \\ %{}) when is_map(user) and is_map(params) do
+    if Authz.allowed?(user, "user:read"),
+      do: load_all(fn page -> User.list_users(page, user) end, params),
+      else: []
+  end
+
+  def load_users_for_user(_user, _params), do: []
 
   def load_users_for_socket(socket, params \\ %{}) do
     case AdminReadSupport.users(socket, params) do
@@ -180,15 +167,15 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   @doc "读取 API Key 元数据并保留失败结果，供 LiveView 刷新反馈使用。"
   def load_api_keys_for_socket_result(socket), do: AdminReadSupport.api_keys(socket)
 
-  def load_posts, do: load_all(&Post.list_posts/1)
-  def load_posts(options) when is_list(options), do: load_authorized(&Post.list_posts/2, options)
+  def load_posts(options) when is_list(options) and options != [],
+    do: load_authorized(&Post.list_posts/2, options)
+
+  def load_posts(_options), do: []
   def load_posts_for_socket(socket), do: load_posts(authorization_options(socket))
 
   @doc "读取岗位列表并保留失败结果，供 LiveView 刷新反馈使用。"
   def load_posts_for_socket_result(socket), do: AdminReadSupport.posts(socket)
-  def load_configs, do: load_all(&Config.list_configs/1)
-
-  def load_configs(options) when is_list(options),
+  def load_configs(options) when is_list(options) and options != [],
     do: load_authorized(&Config.list_configs/2, options)
 
   def load_configs_for_socket(socket), do: load_configs(authorization_options(socket))
@@ -197,24 +184,22 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def load_configs_for_socket_result(socket, params \\ %{}),
     do: AdminReadSupport.configs(socket, params)
 
-  def load_jobs, do: load_all(&Job.list_jobs/1)
-  def load_jobs(options) when is_list(options), do: load_authorized(&Job.list_jobs/2, options)
+  def load_jobs(options) when is_list(options) and options != [],
+    do: load_authorized(&Job.list_jobs/2, options)
+
+  def load_jobs(_options), do: []
   def load_jobs_for_socket(socket), do: load_jobs(authorization_options(socket))
 
   def load_jobs_for_socket_result(socket), do: AdminReadSupport.jobs(socket)
 
-  def load_job_logs, do: load_all(&Job.list_job_logs/1)
-
-  def load_job_logs(options) when is_list(options),
+  def load_job_logs(options) when is_list(options) and options != [],
     do: load_authorized(&Job.list_job_logs/2, options)
 
   def load_job_logs_for_socket(socket), do: load_job_logs(authorization_options(socket))
 
   def load_job_logs_for_socket_result(socket), do: AdminReadSupport.job_logs(socket)
 
-  def load_notices, do: load_all(&Notice.list_notices/1)
-
-  def load_notices(options) when is_list(options),
+  def load_notices(options) when is_list(options) and options != [],
     do: load_authorized(&Notice.list_notices/2, options)
 
   def load_notices_for_socket(socket), do: load_notices(authorization_options(socket))
@@ -225,14 +210,9 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
 
   def page_rows(rows, page_num, page_size), do: Pagination.page_rows(rows, page_num, page_size)
 
-  def load_dict_data(""), do: []
-
-  def load_dict_data(dict_type),
-    do: load_all(&Dictionary.list_dict_data/1, %{"dictType" => dict_type})
-
   def load_dict_data("", _options), do: []
 
-  def load_dict_data(dict_type, options) when is_list(options),
+  def load_dict_data(dict_type, options) when is_list(options) and options != [],
     do: load_authorized(&Dictionary.list_dict_data/2, options, %{"dictType" => dict_type})
 
   def load_dict_data_for_socket(socket, dict_type) do
@@ -252,8 +232,6 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
 
   def dict_type_allowed?(_socket, _dict_type), do: false
 
-  def load_dictionary(selected), do: load_dictionary(selected, [], %{})
-
   def load_dictionary_for_socket(socket, selected),
     do: load_dictionary(selected, authorization_options(socket), %{})
 
@@ -264,21 +242,21 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def load_dictionary_for_socket_result(socket, selected, params \\ %{}),
     do: AdminReadSupport.dictionary(socket, selected, params)
 
-  def load_dictionary(selected, options) when is_list(options),
+  def load_dictionary(selected, options) when is_list(options) and options != [],
     do: load_dictionary(selected, options, %{})
 
-  def load_dictionary(selected, options, params) when is_list(options) and is_map(params) do
-    types =
-      if options == [],
-        do: load_all(&Dictionary.list_dict_types/1, params),
-        else: load_authorized(&Dictionary.list_dict_types/2, options, params)
+  def load_dictionary(_selected, [], _params), do: empty_dictionary()
+
+  def load_dictionary(selected, options, params)
+      when is_list(options) and options != [] and is_map(params) do
+    types = load_authorized(&Dictionary.list_dict_types/2, options, params)
 
     selected =
       if selected != "" and Enum.any?(types, &(&1["dictType"] == selected)),
         do: selected,
         else: List.first(types, %{})["dictType"] || ""
 
-    data = if options == [], do: load_dict_data(selected), else: load_dict_data(selected, options)
+    data = load_dict_data(selected, options)
     %{types: types, selected: selected, data: data}
   end
 
@@ -317,9 +295,13 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     |> inspect()
   end
 
-  def load_depts_for_user(user) do
-    OrganizationData.load_depts(user)
+  def load_depts_for_user(user) when is_map(user) do
+    if Authz.allowed?(user, "department:read"),
+      do: OrganizationData.load_depts(user),
+      else: []
   end
+
+  def load_depts_for_user(_user), do: []
 
   def load_depts_for_socket(socket) do
     case AdminReadSupport.departments(socket) do
@@ -328,18 +310,12 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     end
   end
 
-  def load_depts do
-    OrganizationData.load_depts()
-  end
-
-  def load_roles, do: OrganizationData.load_roles([])
   def load_roles(options) when is_list(options), do: OrganizationData.load_roles(options)
 
   def load_roles_for_socket(socket), do: load_roles(authorization_options(socket))
 
   def data_scope_label(scope), do: OrganizationData.data_scope_label(scope)
 
-  def load_menus, do: OrganizationData.load_menus([])
   def load_menus(options) when is_list(options), do: OrganizationData.load_menus(options)
   def load_menus_for_socket(socket), do: load_menus(authorization_options(socket))
 
@@ -360,7 +336,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def monitor_access?(socket), do: MonitorSupport.access?(socket)
 
   def assign_profile(socket, refresh? \\ false) do
-    case User.profile(socket.assigns.current_user["userId"]) do
+    case User.profile(socket.assigns.current_user["userId"], authorization_options(socket)) do
       {:ok, profile} ->
         profile_user = profile["user"] || profile
         dirty? = socket.assigns[:profile_dirty] == true
@@ -485,7 +461,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
             )))
   end
 
-  defp scope_panel_allowed?(nil, _panel, _permissions), do: true
+  defp scope_panel_allowed?(nil, _panel, _permissions), do: false
 
   defp scope_panel_allowed?(user, panel, permissions) when is_map(user) do
     principal = Map.put(user, :permissions, List.wrap(permissions))
