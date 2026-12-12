@@ -124,7 +124,7 @@ if config_env() == :prod do
     job_scheduler_interval_ms:
       parse_integer_env.("JOB_SCHEDULER_INTERVAL_MS", 1_000, 250, 86_400_000),
     job_scheduler_empty_interval_ms:
-      parse_integer_env.("JOB_SCHEDULER_EMPTY_INTERVAL_MS", 180_000, 250, 300_000),
+      parse_integer_env.("JOB_SCHEDULER_EMPTY_INTERVAL_MS", 600_000, 250, 600_000),
     job_task_max_children: parse_integer_env.("JOB_TASK_MAX_CHILDREN", 64, 1, 10_000),
     job_execution_timeout_ms:
       parse_integer_env.("JOB_EXECUTION_TIMEOUT_MS", 30_000, 250, 86_400_000),

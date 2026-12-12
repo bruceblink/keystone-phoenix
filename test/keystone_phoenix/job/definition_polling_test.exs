@@ -4,38 +4,38 @@ defmodule KeystonePhoenix.Job.DefinitionPollingTest do
   alias KeystonePhoenix.Job
   alias KeystonePhoenix.Job.{DefinitionPolling, Scheduler, SysJob}
 
-  test "successful empty reads are reused for three minutes, including negative monotonic times" do
-    assert {[], 170_000} = DefinitionPolling.poll(nil, -10_000, 180_000, fn -> [] end)
+  test "successful empty reads are reused for ten minutes, including negative monotonic times" do
+    assert {[], 590_000} = DefinitionPolling.poll(nil, -10_000, 600_000, fn -> [] end)
 
-    for now <- -9_000..169_000//1_000 do
-      assert {[], 170_000} =
-               DefinitionPolling.poll(170_000, now, 180_000, fn ->
+    for now <- -9_000..589_000//1_000 do
+      assert {[], 590_000} =
+               DefinitionPolling.poll(590_000, now, 600_000, fn ->
                  flunk("an empty cache hit must not query")
                end)
     end
 
-    assert {[], 350_000} = DefinitionPolling.poll(170_000, 170_000, 180_000, fn -> [] end)
+    assert {[], 1_190_000} = DefinitionPolling.poll(590_000, 590_000, 600_000, fn -> [] end)
   end
 
   test "enabled definitions are always reloaded and read failures are not cached" do
     job = %SysJob{status: 1}
 
-    assert {[^job], nil} = DefinitionPolling.poll(nil, 0, 180_000, fn -> [job] end)
-    assert {[], 181_000} = DefinitionPolling.poll(nil, 1_000, 180_000, fn -> [] end)
+    assert {[^job], nil} = DefinitionPolling.poll(nil, 0, 600_000, fn -> [job] end)
+    assert {[], 601_000} = DefinitionPolling.poll(nil, 1_000, 600_000, fn -> [] end)
 
     assert_raise RuntimeError, "database unavailable", fn ->
-      DefinitionPolling.poll(181_000, 181_000, 180_000, fn ->
+      DefinitionPolling.poll(601_000, 601_000, 600_000, fn ->
         raise "database unavailable"
       end)
     end
 
-    assert {[^job], nil} = DefinitionPolling.poll(181_000, 182_000, 180_000, fn -> [job] end)
+    assert {[^job], nil} = DefinitionPolling.poll(601_000, 602_000, 600_000, fn -> [job] end)
   end
 
   test "real scheduler suppresses repeated empty SQL reads and wakes after enabling a job" do
     Repo.update_all(SysJob, set: [status: 0])
     set_interval(:job_scheduler_interval_ms, 60_000)
-    set_interval(:job_scheduler_empty_interval_ms, 180_000)
+    set_interval(:job_scheduler_empty_interval_ms, 600_000)
 
     scheduler = start_supervised!(Scheduler)
     assert :ok = DefinitionPolling.subscribe()
