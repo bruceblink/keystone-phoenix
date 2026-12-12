@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Notices do
   alias KeystonePhoenix.Notice
   alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
@@ -252,22 +253,27 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Notices do
 
       {:error, reason} ->
         message =
-          if success do
-            "#{success}，但列表刷新失败；旧列表仍保留，请点击“刷新公告”重试。"
-          else
-            "公告列表刷新失败，旧列表仍保留。请点击“刷新公告”重试。"
+          cond do
+            ReadFailure.authorization_failure?(reason) ->
+              if success,
+                do: "#{success}，但列表授权失败；已清空旧列表，请重新读取。",
+                else: "公告列表授权失败，已清空旧列表，请重新读取。"
+
+            success ->
+              "#{success}，但列表刷新失败；旧列表仍保留，请点击“刷新公告”重试。"
+
+            true ->
+              "公告列表刷新失败，旧列表仍保留。请点击“刷新公告”重试。"
           end
 
         {:noreply,
-         assign(
+         ReadFailure.handle(
            socket,
-           Keyword.merge(
-             [
-               notice_feedback: Support.read_error_feedback(reason, message),
-               notice_retry_page: page
-             ],
-             extra
-           )
+           :notice_rows,
+           :notice_feedback,
+           reason,
+           message,
+           Keyword.merge([notice_retry_page: page], extra)
          )}
     end
   end

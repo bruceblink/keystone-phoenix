@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
   alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
@@ -31,13 +32,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
              active_modal: nil
            )}
 
+        {_, {:error, reason}} ->
+          {:noreply, read_failure(socket, reason, "配置列表刷新失败，请重试")}
+
         {{:error, reason}, _} ->
           {:noreply,
            assign(socket, config_feedback: Support.read_error_feedback(reason, "配置缓存刷新失败，请重试"))}
-
-        {:ok, {:error, reason}} ->
-          {:noreply,
-           assign(socket, config_feedback: Support.read_error_feedback(reason, "配置列表刷新失败，请重试"))}
       end
     else
       {:noreply, socket}
@@ -64,10 +64,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
              )}
 
           {:error, reason} ->
-            {:noreply,
-             assign(socket,
-               config_feedback: Support.read_error_feedback(reason, "配置列表读取失败，请重试")
-             )}
+            {:noreply, read_failure(socket, reason, "配置列表读取失败，请重试")}
         end
 
       _ ->
@@ -95,11 +92,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
                )}
 
             {:error, reason} ->
-              {:noreply,
-               assign(socket,
-                 config_feedback: Support.read_error_feedback(reason, "配置已删除，但列表刷新失败，请重试"),
-                 active_modal: nil
-               )}
+              {:noreply, read_failure(socket, reason, "配置已删除，但列表刷新失败，请重试", active_modal: nil)}
           end
 
         {:error, :not_found} ->
@@ -183,10 +176,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
 
             {:error, reason} ->
               {:noreply,
-               assign(socket,
+               read_failure(socket, reason, "配置已保存，但列表刷新失败，请重试",
                  config_form: Support.empty_config_form(),
-                 active_modal: nil,
-                 config_feedback: Support.read_error_feedback(reason, "配置已保存，但列表刷新失败，请重试")
+                 active_modal: nil
                )}
           end
 
@@ -218,14 +210,15 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
            )}
 
         {:error, reason} ->
-          {:noreply,
-           assign(socket,
-             config_feedback: Support.read_error_feedback(reason, "配置列表查询失败，请重试")
-           )}
+          {:noreply, read_failure(socket, reason, "配置列表查询失败，请重试")}
       end
     else
       {:noreply, socket}
     end
+  end
+
+  defp read_failure(socket, reason, message, extra \\ []) do
+    ReadFailure.handle(socket, :config_rows, :config_feedback, reason, message, extra)
   end
 
   defp config_filter(socket),
