@@ -5,14 +5,23 @@ defmodule KeystonePhoenix.Health do
 
   @doc "Returns dependency status without exposing connection details."
   def readiness do
+    local = local_readiness()
     database = database_status()
+    ready? = local["status"] == "READY" and database == "UP"
+
+    local
+    |> Map.put("database", database)
+    |> Map.put("status", if(ready?, do: "READY", else: "NOT_READY"))
+  end
+
+  @doc "Checks local dependencies without waking PostgreSQL."
+  def local_readiness do
     cache = cache_status()
     storage = storage_status()
-    ready? = database == "UP" and cache == "UP" and storage == "UP"
+    ready? = cache == "UP" and storage == "UP"
 
     %{
       "status" => if(ready?, do: "READY", else: "NOT_READY"),
-      "database" => database,
       "cache" => cache,
       "storage" => storage
     }

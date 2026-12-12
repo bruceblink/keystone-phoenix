@@ -10,7 +10,7 @@ defmodule KeystonePhoenix.Auth.Mfa.ChallengeCleanup do
   alias KeystonePhoenix.Auth.Mfa.Challenge
   alias KeystonePhoenix.Repo
 
-  @default_interval_ms 60_000
+  @default_interval_ms 600_000
   @default_batch_size 500
   @default_issue_window_seconds 60
   @max_batch_size 10_000

@@ -46,6 +46,33 @@ defmodule KeystonePhoenix.Auth.SessionCleanupTest do
     assert Repo.get(AuthSession, active.id)
   end
 
+  test "expired active sessions are rejected before the background cleanup runs" do
+    now = DateTime.utc_now()
+    user = insert_user()
+    expiry = DateTime.add(now, -1, :second)
+
+    expired =
+      Repo.insert!(%AuthSession{
+        id: Identity.v7(),
+        user_id: user.user_id,
+        client_id: "web",
+        jti: Identity.v7(),
+        access_token_id: Identity.v7(),
+        refresh_family_id: Identity.v7(),
+        refresh_expires_at: expiry,
+        idle_expires_at: expiry,
+        last_seen_at: expiry,
+        expires_at: expiry,
+        active: true
+      })
+
+    refute Session.valid?(expired.id, user.user_id)
+    refute Session.active_access?(user.user_id, expired.access_token_id)
+    assert Repo.get!(AuthSession, expired.id).active
+    assert {:ok, 1} = Session.cleanup_expired()
+    refute Repo.get!(AuthSession, expired.id).active
+  end
+
   defp insert_user do
     %SysUser{}
     |> SysUser.create_changeset(%{
