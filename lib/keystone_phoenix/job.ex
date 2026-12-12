@@ -5,7 +5,7 @@ defmodule KeystonePhoenix.Job do
 
   alias KeystonePhoenix.Audit
   alias KeystonePhoenix.Job.Authorization
-  alias KeystonePhoenix.Job.{Invoke, Runner, SysJob, SysJobLog}
+  alias KeystonePhoenix.Job.{DefinitionPolling, Invoke, Runner, SysJob, SysJobLog}
   alias KeystonePhoenix.Pagination
   alias KeystonePhoenix.Params
   alias KeystonePhoenix.Repo
@@ -116,7 +116,9 @@ defmodule KeystonePhoenix.Job do
 
   def create_job(attrs, options) when is_map(attrs) and is_list(options) do
     with {:ok, _scope} <- Authorization.authorize(options, "job:create") do
-      do_create_job(attrs, KeystonePhoenix.Authz.Command.actor_id(options))
+      attrs
+      |> do_create_job(KeystonePhoenix.Authz.Command.actor_id(options))
+      |> DefinitionPolling.notify_enabled()
     end
   end
 
@@ -143,7 +145,9 @@ defmodule KeystonePhoenix.Job do
 
   def update_job(id, attrs, options) when is_map(attrs) and is_list(options) do
     with {:ok, scope} <- Authorization.authorize(options, "job:update") do
-      do_update_job(id, attrs, KeystonePhoenix.Authz.Command.actor_id(options), scope)
+      id
+      |> do_update_job(attrs, KeystonePhoenix.Authz.Command.actor_id(options), scope)
+      |> DefinitionPolling.notify_enabled()
     end
   end
 
@@ -180,7 +184,9 @@ defmodule KeystonePhoenix.Job do
 
   def update_job_status(id, status, options) when is_list(options) do
     with {:ok, scope} <- Authorization.authorize(options, "job:update-status") do
-      do_update_job_status(id, status, KeystonePhoenix.Authz.Command.actor_id(options), scope)
+      id
+      |> do_update_job_status(status, KeystonePhoenix.Authz.Command.actor_id(options), scope)
+      |> DefinitionPolling.notify_enabled()
     end
   end
 
