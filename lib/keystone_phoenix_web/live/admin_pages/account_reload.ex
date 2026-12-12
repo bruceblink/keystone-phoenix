@@ -10,7 +10,13 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.AccountReload do
   def after_user_write(socket, success) do
     case AdminReadSupport.roles(socket) do
       {:ok, rows} ->
-        assign(socket, role_rows: rows, role_feedback: success, role_directory_feedback: nil)
+        # Saving unrelated user fields must not implicitly recover a failed role editor.
+        # An explicit role-page retry reloads both the directory and the selected page.
+        if is_nil(socket.assigns[:role_directory_feedback]) do
+          assign(socket, role_rows: rows, role_feedback: success, role_directory_feedback: nil)
+        else
+          socket
+        end
 
       {:error, reason} ->
         socket =
