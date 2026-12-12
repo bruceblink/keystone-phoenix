@@ -135,7 +135,10 @@ defmodule KeystonePhoenix.Job.DefinitionPollingTest do
   defp options do
     [
       authorization: %{
-        principal: %{data_scope: "TENANT", permissions: ~w(job:create job:update job:update-status)}
+        principal: %{
+          data_scope: "TENANT",
+          permissions: ~w(job:create job:update job:update-status)
+        }
       }
     ]
   end

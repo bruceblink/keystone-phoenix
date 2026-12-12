@@ -50,6 +50,7 @@ defmodule KeystonePhoenix.Job.Scheduler do
   def handle_info(:tick, state) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     state = expire_running_jobs(state)
+
     {jobs, empty_poll_until} =
       DefinitionPolling.poll(
         state.empty_poll_until,
