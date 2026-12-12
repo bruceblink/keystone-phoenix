@@ -9,7 +9,10 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
   test "matches retained permissions and panel requirements" do
     socket = %Phoenix.LiveView.Socket{
       assigns: %{
-        current_user: %{data_scope: "ALL"},
+        current_user: %{
+          user_id: "00000000-0000-7000-8000-000000000001",
+          data_scope: "ALL"
+        },
         permissions: ["department:read", "operation-log:read"]
       }
     }
