@@ -9,7 +9,10 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
   test "matches retained permissions and panel requirements" do
     socket = %Phoenix.LiveView.Socket{
       assigns: %{
-        current_user: %{data_scope: "ALL"},
+        current_user: %{
+          user_id: "00000000-0000-7000-8000-000000000001",
+          data_scope: "ALL"
+        },
         permissions: ["department:read", "operation-log:read"]
       }
     }
@@ -18,6 +21,31 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
     refute AdminSupport.permission_socket?(socket, "department:create")
     assert AdminSupport.panel_allowed?(socket, "depts")
     assert AdminSupport.panel_allowed?(socket, "logs")
+    refute AdminSupport.panel_allowed?(socket, "users")
+  end
+
+  test "panel visibility fails closed when the principal is absent" do
+    access = AdminSupport.panel_access(["user:read"], nil)
+    refute access["users"]
+    refute access["profile"]
+    refute access["overview"]
+
+    allowed =
+      AdminSupport.panel_access(
+        ["user:read"],
+        %{user_id: "00000000-0000-7000-8000-000000000001", data_scope: "ALL"}
+      )
+
+    assert allowed["users"]
+  end
+
+  test "permission snapshot without a canonical principal cannot authorize reads" do
+    socket = %Phoenix.LiveView.Socket{
+      assigns: %{current_user: %{}, permissions: ["user:read", "permission:manage"]}
+    }
+
+    refute AdminSupport.permission_socket?(socket, "user:read")
+    assert AdminSupport.authorization_options(socket) == []
     refute AdminSupport.panel_allowed?(socket, "users")
   end
 
@@ -32,7 +60,11 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
 
   test "preserves task read failures for LiveView feedback" do
     socket = %Phoenix.LiveView.Socket{
-      assigns: %{__changed__: %{}, current_user: %{}, permissions: []}
+      assigns: %{
+        __changed__: %{},
+        current_user: %{user_id: Ecto.UUID.generate(), data_scope: "ALL"},
+        permissions: []
+      }
     }
 
     assert {:error, :permission_denied} = AdminSupport.load_jobs_for_socket_result(socket)
@@ -44,7 +76,11 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
 
   test "preserves system panel read failures for LiveView feedback" do
     socket = %Phoenix.LiveView.Socket{
-      assigns: %{__changed__: %{}, current_user: %{}, permissions: []}
+      assigns: %{
+        __changed__: %{},
+        current_user: %{user_id: Ecto.UUID.generate(), data_scope: "ALL"},
+        permissions: []
+      }
     }
 
     assert {:error, :permission_denied} = AdminSupport.load_notices_for_socket_result(socket)
@@ -58,7 +94,11 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
 
   test "preserves organization post read failures for LiveView feedback" do
     socket = %Phoenix.LiveView.Socket{
-      assigns: %{__changed__: %{}, current_user: %{}, permissions: []}
+      assigns: %{
+        __changed__: %{},
+        current_user: %{user_id: Ecto.UUID.generate(), data_scope: "ALL"},
+        permissions: []
+      }
     }
 
     assert {:error, :permission_denied} = AdminSupport.load_posts_for_socket_result(socket)
@@ -66,7 +106,11 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
 
   test "preserves organization role and menu read failures" do
     socket = %Phoenix.LiveView.Socket{
-      assigns: %{__changed__: %{}, current_user: %{}, permissions: []}
+      assigns: %{
+        __changed__: %{},
+        current_user: %{user_id: Ecto.UUID.generate(), data_scope: "ALL"},
+        permissions: []
+      }
     }
 
     assert {:error, :permission_denied} = AdminReadSupport.roles(socket)
@@ -89,7 +133,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
     socket = %Phoenix.LiveView.Socket{
       assigns: %{
         __changed__: %{},
-        current_user: %{},
+        current_user: %{user_id: Ecto.UUID.generate(), data_scope: "ALL"},
         permissions: [],
         role_rows: [%{"roleId" => "existing"}]
       }
@@ -108,7 +152,11 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
 
   test "preserves config read failures for LiveView feedback" do
     socket = %Phoenix.LiveView.Socket{
-      assigns: %{__changed__: %{}, current_user: %{}, permissions: []}
+      assigns: %{
+        __changed__: %{},
+        current_user: %{user_id: Ecto.UUID.generate(), data_scope: "ALL"},
+        permissions: []
+      }
     }
 
     assert {:error, :permission_denied} =

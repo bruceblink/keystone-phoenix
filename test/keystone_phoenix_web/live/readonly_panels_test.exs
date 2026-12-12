@@ -47,7 +47,7 @@ defmodule KeystonePhoenixWeb.ReadonlyPanelsTest do
     socket = %Phoenix.LiveView.Socket{
       assigns: %{
         __changed__: %{},
-        current_user: %{"userId" => Ecto.UUID.generate()},
+        current_user: %{"userId" => Ecto.UUID.generate(), "dataScope" => "ALL"},
         profile_form: %{"nickname" => "previous"},
         profile_loaded: false
       }

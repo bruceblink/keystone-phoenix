@@ -52,18 +52,25 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails do
 
   @doc "Closes the editor on failure and removes data no longer authorized."
   def reject(socket, kind, id, reason) do
-    if kind in [:dict_type, :dict_data] and ReadFailure.authorization_failure?(reason) do
-      ReadFailure.handle(
-        socket,
-        :dict_type_rows,
-        :dict_feedback,
-        reason,
-        "字典详情授权失败，请重试"
-      )
+    if ReadFailure.authorization_failure?(reason) do
+      {rows_key, _, _, feedback_key, _, _, label, _, _, _, _} = Map.fetch!(@resources, kind)
+      message = authorization_message(kind, reason, label)
+      ReadFailure.handle(socket, rows_key, feedback_key, reason, message)
     else
       reject_detail(socket, kind, id, reason)
     end
   end
+
+  defp authorization_message(kind, _reason, _label) when kind in [:dict_type, :dict_data],
+    do: "字典详情授权失败，请重试"
+
+  defp authorization_message(_kind, reason, _label)
+       when reason in [:permission_denied, :authorization_required, :forbidden],
+       do: "没有读取权限"
+
+  defp authorization_message(_kind, :data_scope_denied, _label), do: "没有数据权限"
+
+  defp authorization_message(_kind, _reason, label), do: "#{label}详情读取失败，请重试"
 
   defp reject_detail(socket, kind, id, reason) do
     {rows_key, id_key, form_key, feedback_key, total_key, selection_key, label, _, _, _, empty} =

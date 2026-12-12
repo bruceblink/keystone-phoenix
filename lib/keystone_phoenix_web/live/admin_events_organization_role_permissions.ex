@@ -8,6 +8,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRolePermissions do
   alias KeystonePhoenix.Role.Permissions
   alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleReload
+  alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminPages.Organization
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
@@ -78,7 +80,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRolePermissions do
 
     with true <- not is_nil(role),
          authorization <- Support.authorization_options(socket, "role:read"),
-         {:ok, _record} <- Role.get_role(role_id, authorization),
+         {:ok, record} <- Role.get_role(role_id, authorization),
          {:ok, permissions} <- Permissions.list_for_role(role_id, authorization) do
       {:noreply,
        assign(socket,
@@ -87,7 +89,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRolePermissions do
          role_permissions_feedback: nil,
          role_permissions_form: %{
            "roleId" => role_id,
-           "roleName" => role["roleName"],
+           "roleName" => record.role_name,
            "permissions" => Enum.join(permissions, ","),
            "loaded" => true
          }
@@ -100,6 +102,22 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRolePermissions do
   end
 
   defp open_permissions_failed(socket, role_id, reason) do
+    if ReadFailure.authorization_failure?(reason) do
+      socket =
+        ReadFailure.handle(socket, :role_rows, :role_feedback, reason, "角色权限读取失败，请重试")
+
+      {:noreply, assign(socket, role_permissions_feedback: socket.assigns.role_feedback)}
+    else
+      open_permissions_retry(socket, role_id, reason)
+    end
+  end
+
+  defp open_permissions_retry(socket, role_id, reason) do
+    socket =
+      if reason == :not_found,
+        do: ResourceDetails.reject(socket, :role, role_id, reason),
+        else: socket
+
     role_name =
       Enum.find_value(socket.assigns.role_rows, "", fn role ->
         if to_string(role["roleId"]) == role_id, do: role["roleName"]

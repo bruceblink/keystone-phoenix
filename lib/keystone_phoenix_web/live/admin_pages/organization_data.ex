@@ -1,64 +1,94 @@
 defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
   @moduledoc "管理后台组织数据的加载与展示字段映射。"
 
+  alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Command
+  alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenix.Department
+  alias KeystonePhoenix.Identity
   alias KeystonePhoenix.Excel
   alias KeystonePhoenix.Menu
   alias KeystonePhoenix.Role
   alias KeystonePhoenix.Role.Permissions
 
   # 加载部门列表并补充页面需要的层级信息。
-  def load_depts(actor \\ nil) do
+  def load_depts(actor) when is_map(actor) do
     case load_depts_result(actor) do
       {:ok, rows} -> rows
       {:error, _reason} -> []
     end
   end
 
-  @doc "读取部门列表并保留数据库或数据范围错误。"
-  def load_depts_result(actor \\ nil) do
-    rows = Department.list_depts(%{}, actor)
-    {:ok, Enum.map(rows, fn dept -> Map.put(dept, "depth", dept_depth(dept["ancestors"])) end)}
+  def load_depts(_actor), do: []
+
+  @doc "读取当前主体有权限且在数据范围内的部门列表。"
+  def load_depts_result(actor) when is_map(actor) do
+    cond do
+      not Identity.canonical?(Principal.scope_subject_id(actor)) ->
+        {:error, :authorization_required}
+
+      not Authz.allowed?(actor, "department:read") ->
+        {:error, :permission_denied}
+
+      true ->
+        rows = Department.list_depts(%{}, actor)
+
+        {:ok,
+         Enum.map(rows, fn dept -> Map.put(dept, "depth", dept_depth(dept["ancestors"])) end)}
+    end
   rescue
     _error -> {:error, :service_unavailable}
   end
 
+  def load_depts_result(_actor), do: {:error, :authorization_required}
+
   # 加载角色列表并补充数据范围、状态、用户数量和有效权限数量。
-  def load_roles(options) when is_list(options) do
+  def load_roles(options) when is_list(options) and options != [] do
     case load_roles_result(options) do
       {:ok, rows} -> rows
       {:error, _reason} -> []
     end
   end
 
-  @doc "读取角色列表并保留授权或数据库错误。"
-  def load_roles_result(options) when is_list(options) do
-    fetcher =
-      if options == [],
-        do: &Role.list_roles/1,
-        else: fn params -> Role.list_roles(params, options) end
+  def load_roles(_options), do: []
 
-    with {:ok, roles} <- Excel.all_rows_result(fetcher) do
-      {:ok, enrich_roles(roles)}
+  @doc "读取角色列表并保留授权或数据库错误。"
+  def load_roles_result(options) when is_list(options) and options != [] do
+    if valid_authorization_options?(options) do
+      fetcher = fn params -> Role.list_roles(params, options) end
+
+      with {:ok, roles} <- Excel.all_rows_result(fetcher) do
+        {:ok, enrich_roles(roles)}
+      end
+    else
+      {:error, :authorization_required}
     end
   rescue
     _error -> {:error, :service_unavailable}
   end
+
+  def load_roles_result(_options), do: {:error, :authorization_required}
 
   @doc "读取角色当前页，并返回筛选后的总数量。"
-  def load_roles_page_result(options, params) when is_list(options) and is_map(params) do
-    result =
-      if options == [], do: Role.list_roles(params), else: Role.list_roles(params, options)
+  def load_roles_page_result(options, params)
+      when is_list(options) and options != [] and is_map(params) do
+    if valid_authorization_options?(options) do
+      result = Role.list_roles(params, options)
 
-    case result do
-      {:ok, %{rows: rows, total: total}} -> {:ok, %{rows: enrich_roles(rows), total: total}}
-      %{rows: rows, total: total} -> {:ok, %{rows: enrich_roles(rows), total: total}}
-      {:error, reason} -> {:error, reason}
-      _other -> {:error, :invalid_page}
+      case result do
+        {:ok, %{rows: rows, total: total}} -> {:ok, %{rows: enrich_roles(rows), total: total}}
+        %{rows: rows, total: total} -> {:ok, %{rows: enrich_roles(rows), total: total}}
+        {:error, reason} -> {:error, reason}
+        _other -> {:error, :invalid_page}
+      end
+    else
+      {:error, :authorization_required}
     end
   rescue
     _error -> {:error, :service_unavailable}
   end
+
+  def load_roles_page_result(_options, _params), do: {:error, :authorization_required}
 
   def enrich_roles(roles) when is_list(roles) do
     user_counts = Role.user_counts(Enum.map(roles, & &1["roleId"]))
@@ -85,25 +115,39 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
   def data_scope_label(_scope), do: "未知"
 
   # 加载菜单列表并补充树深度、类型和状态文字。
-  def load_menus(options) when is_list(options) do
+  def load_menus(options) when is_list(options) and options != [] do
     case load_menus_result(options) do
       {:ok, rows} -> rows
       {:error, _reason} -> []
     end
   end
 
-  @doc "读取菜单树并保留授权或数据库错误。"
-  def load_menus_result(options) when is_list(options) do
-    result =
-      if options == [], do: {:ok, Menu.list_menus(%{})}, else: Menu.list_menus(%{}, options)
+  def load_menus(_options), do: []
 
-    case result do
-      {:ok, menus} when is_list(menus) -> {:ok, menu_tree_rows(menus)}
-      {:error, reason} -> {:error, reason}
-      _other -> {:error, :invalid_page}
+  @doc "读取菜单树并保留授权或数据库错误。"
+  def load_menus_result(options) when is_list(options) and options != [] do
+    if valid_authorization_options?(options) do
+      result = Menu.list_menus(%{}, options)
+
+      case result do
+        {:ok, menus} when is_list(menus) -> {:ok, menu_tree_rows(menus)}
+        {:error, reason} -> {:error, reason}
+        _other -> {:error, :invalid_page}
+      end
+    else
+      {:error, :authorization_required}
     end
   rescue
     _error -> {:error, :service_unavailable}
+  end
+
+  def load_menus_result(_options), do: {:error, :authorization_required}
+
+  defp valid_authorization_options?(options) do
+    case Command.principal(options) do
+      {:ok, principal} -> Identity.canonical?(Principal.scope_subject_id(principal))
+      _ -> false
+    end
   end
 
   @doc "按父级关系展开菜单树，并为每个节点补充层级字段。"

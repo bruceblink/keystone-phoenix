@@ -18,6 +18,7 @@ defmodule KeystonePhoenix.User do
   alias KeystonePhoenix.Role
   alias KeystonePhoenix.User.Authorization
   alias KeystonePhoenix.User.Presentation
+  alias KeystonePhoenix.User.Profile
   alias KeystonePhoenix.User.RoleChange
   alias KeystonePhoenix.User.RoleMembership
   alias KeystonePhoenix.User.SysUser
@@ -268,23 +269,13 @@ defmodule KeystonePhoenix.User do
 
   def change_status(_id, _status, _options), do: {:error, :authorization_required}
 
-  @doc "Returns the profile view for an authenticated user."
-  def profile(id) do
-    case get_user(id) do
-      {:ok, user} ->
-        user = user_to_map_with_relations(user)
+  @doc "Reads the HTTP profile resource with the existing resource scope policy."
+  defdelegate profile(id, options), to: Profile, as: :read
 
-        {:ok,
-         %{
-           "user" => user,
-           "roleName" => user["roleName"] || "",
-           "postName" => user["postName"] || ""
-         }}
+  def profile(_id), do: {:error, :authorization_required}
 
-      error ->
-        error
-    end
-  end
+  @doc "Reads only the authenticated human session's own profile; no target parameter is accepted."
+  defdelegate self_profile(options), to: Profile, as: :read_self
 
   @doc "Maps users with the department, role, post, and audit actor names used by the frontend."
   def user_maps(users) when is_list(users) do
