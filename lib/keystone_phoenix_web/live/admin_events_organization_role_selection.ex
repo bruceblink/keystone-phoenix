@@ -5,6 +5,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleSelection do
 
   alias KeystonePhoenixWeb.Live.AdminSupport
   alias KeystonePhoenixWeb.Live.AdminPages.OrganizationFilters
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
 
   @doc "仅临时服务故障允许保留同一角色的成员缓存；授权拒绝和目标不存在时关闭面板。"
   def role_users_failed(socket, role_id, role_name, reason),
@@ -13,23 +14,29 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleSelection do
   def role_users_failed(socket, role_id, role_name, reason, message) do
     feedback = AdminSupport.read_error_feedback(feedback_reason(reason), message)
 
-    if reason in [:service_unavailable, :unavailable, :storage_error] do
-      socket =
-        if socket.assigns.selected_role_id == role_id do
-          socket
-        else
-          clear_member_rows(socket)
-        end
+    cond do
+      ReadFailure.authorization_failure?(reason) ->
+        socket = ReadFailure.handle(socket, :role_rows, :role_feedback, reason, message)
+        assign(socket, role_user_feedback: socket.assigns.role_feedback)
 
-      assign(socket,
-        selected_role_id: role_id,
-        selected_role_name: role_name,
-        role_user_feedback: feedback
-      )
-    else
-      socket
-      |> clear_role_selection()
-      |> assign(role_feedback: feedback, role_user_feedback: feedback)
+      reason in [:service_unavailable, :unavailable, :storage_error] ->
+        socket =
+          if socket.assigns.selected_role_id == role_id do
+            socket
+          else
+            clear_member_rows(socket)
+          end
+
+        assign(socket,
+          selected_role_id: role_id,
+          selected_role_name: role_name,
+          role_user_feedback: feedback
+        )
+
+      true ->
+        socket
+        |> clear_role_selection()
+        |> assign(role_feedback: feedback, role_user_feedback: feedback)
     end
   end
 

@@ -366,7 +366,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
   def monitor_access?(socket), do: MonitorSupport.access?(socket)
 
   def assign_profile(socket, refresh? \\ false) do
-    case User.profile(current_user_id(socket), authorization_options(socket)) do
+    case User.self_profile(authorization_options(socket)) do
       {:ok, profile} ->
         profile_user = profile["user"] || profile
         dirty? = socket.assigns[:profile_dirty] == true

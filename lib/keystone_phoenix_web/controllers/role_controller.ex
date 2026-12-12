@@ -222,19 +222,21 @@ defmodule KeystonePhoenixWeb.RoleController do
   end
 
   def allocated_users(conn, %{"role_id" => role_id} = params) do
-    with {:ok, _role} <- Role.get_role(role_id) do
+    with {:ok, _role} <-
+           Role.get_role(role_id, authorization: %{principal: conn.assigns.current_user}) do
       case role_users(role_id, params, conn.assigns.current_user, &Role.list_allocated_users/3) do
         {:ok, users} -> json(conn, ApiResponse.ok(users))
         {:error, reason} -> render_error(conn, reason)
       end
     else
-      {:error, :not_found} -> render_error(conn, :not_found)
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
   @doc "Lists users that are not assigned to a role."
   def unallocated_users(conn, %{"role_id" => role_id} = params) do
-    with {:ok, _role} <- Role.get_role(role_id) do
+    with {:ok, _role} <-
+           Role.get_role(role_id, authorization: %{principal: conn.assigns.current_user}) do
       case role_users(
              role_id,
              params,
@@ -245,7 +247,7 @@ defmodule KeystonePhoenixWeb.RoleController do
         {:error, reason} -> render_error(conn, reason)
       end
     else
-      {:error, :not_found} -> render_error(conn, :not_found)
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
@@ -426,6 +428,12 @@ defmodule KeystonePhoenixWeb.RoleController do
 
   defp render_error(conn, :data_scope_denied) do
     conn |> put_status(:forbidden) |> json(ApiResponse.error(:data_scope_denied, "没有数据权限"))
+  end
+
+  defp render_error(conn, :authorization_unavailable) do
+    conn
+    |> put_status(:service_unavailable)
+    |> json(ApiResponse.error(:authorization_unavailable, "授权服务暂不可用"))
   end
 
   defp render_error(conn, :authorization_required) do

@@ -454,7 +454,7 @@ defmodule KeystonePhoenix.Auth do
     {role_key, roles, permissions} = LoginAuthorization.role_permissions(user)
 
     %{
-      "userInfo" => User.user_to_map_with_relations(user),
+      "userInfo" => User.user_to_map_with_relations(user, user),
       "roleKey" => role_key,
       "roles" => roles,
       "permissions" => permissions

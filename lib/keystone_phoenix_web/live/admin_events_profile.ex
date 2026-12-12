@@ -26,7 +26,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Profile do
 
       case OperationAudit.record(result, socket, {"profile", "update"}, user_id) do
         {:ok, _user} ->
-          refresh_profile(socket, user_id)
+          refresh_profile(socket)
 
         {:error, :display_name_required} ->
           {:noreply,
@@ -62,8 +62,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Profile do
   end
 
   # 保存成功后使用服务端资料刷新表单和顶栏身份。
-  defp refresh_profile(socket, user_id) do
-    case User.profile(user_id, Support.authorization_options(socket)) do
+  defp refresh_profile(socket) do
+    case User.self_profile(Support.authorization_options(socket)) do
       {:ok, profile} ->
         profile_user = profile["user"] || profile
 
