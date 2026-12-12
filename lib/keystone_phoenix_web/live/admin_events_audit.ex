@@ -17,7 +17,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
   @login_headers ["ID", "用户名", "IP 地址", "登录地点", "操作系统", "浏览器", "状态", "说明", "登录时间"]
 
   def handle_event("filter-login-logs", params, socket) do
-    if Support.panel_allowed?(socket, "login-logs") do
+    if Support.authenticated_socket?(socket) do
       filter = %{
         "username" => String.trim(to_string(params["loginUsername"] || "")),
         "status" => String.trim(to_string(params["loginStatus"] || ""))
@@ -33,15 +33,17 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
               page_nums: Map.put(socket.assigns.page_nums, "login-logs", 1),
               log_feedback: nil
             )
+            |> push_audit_patch("login", filter, 1)
 
           {:error, reason} ->
-            assign(socket,
-              login_log_filter: filter,
-              log_feedback: Support.read_error_feedback(reason, "登录日志查询失败，请重试")
+            socket
+            |> ReadFailure.handle(:login_log_rows, :log_feedback, reason, "登录日志查询失败，请重试",
+              login_log_filter: filter
             )
+            |> maybe_push_audit_patch("login", filter, 1, reason)
         end
 
-      {:noreply, push_audit_patch(result, "login", filter, 1)}
+      {:noreply, result}
     else
       {:noreply, socket}
     end
@@ -54,7 +56,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
     do: paginate_logs(socket, "login", page)
 
   def handle_event("filter-operation-logs", params, socket) do
-    if Support.panel_allowed?(socket, "operation-logs") do
+    if Support.authenticated_socket?(socket) do
       filter = %{
         "actor" => String.trim(to_string(params["operationActor"] || "")),
         "action" => String.trim(to_string(params["operationAction"] || "")),
@@ -74,15 +76,17 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
               page_nums: Map.put(socket.assigns.page_nums, "operation-logs", 1),
               log_feedback: nil
             )
+            |> push_audit_patch("operation", filter, 1)
 
           {:error, reason} ->
-            assign(socket,
-              operation_log_filter: filter,
-              log_feedback: Support.read_error_feedback(reason, "操作审计查询失败，请重试")
+            socket
+            |> ReadFailure.handle(:operation_log_rows, :log_feedback, reason, "操作审计查询失败，请重试",
+              operation_log_filter: filter
             )
+            |> maybe_push_audit_patch("operation", filter, 1, reason)
         end
 
-      {:noreply, push_audit_patch(result, "operation", filter, 1)}
+      {:noreply, result}
     else
       {:noreply, socket}
     end
@@ -305,16 +309,19 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
              )}
 
           {:error, reason} ->
+            rows_key = if kind == "login", do: :login_log_rows, else: :operation_log_rows
+
             {:noreply,
              socket
-             |> assign(log_feedback: Support.read_error_feedback(reason, "日志分页读取失败，请重试"))
-             |> push_audit_patch(
+             |> ReadFailure.handle(rows_key, :log_feedback, reason, "日志分页读取失败，请重试")
+             |> maybe_push_audit_patch(
                kind,
                if(kind == "login",
                  do: socket.assigns.login_log_filter,
                  else: socket.assigns.operation_log_filter
                ),
-               page_number
+               page_number,
+               reason
              )}
         end
 
@@ -334,6 +341,12 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
       "pageNum" => page,
       "pageSize" => get_in(socket.assigns, [:page_sizes, "dict-data"]) || 50
     }
+  end
+
+  defp maybe_push_audit_patch(socket, kind, filter, page, reason) do
+    if ReadFailure.authorization_failure?(reason),
+      do: socket,
+      else: push_audit_patch(socket, kind, filter, page)
   end
 
   defp push_audit_patch(socket, "login", filter, page),

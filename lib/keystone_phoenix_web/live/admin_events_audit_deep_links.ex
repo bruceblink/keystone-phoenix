@@ -6,8 +6,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AuditDeepLinks do
   alias KeystonePhoenixWeb.Live.AdminEvents.Audit, as: AuditEvents
   alias KeystonePhoenixWeb.Live.AdminPages.FilterNavigation
   alias KeystonePhoenixWeb.Live.AdminPages.Pagination
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminReadSupport
-  alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   @doc "按 URL 筛选和页码读取登录日志。"
   def restore_login_logs_from_deep_link(socket) do
@@ -77,14 +77,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AuditDeepLinks do
     message = if panel == "login-logs", do: "登录日志读取失败，请重试", else: "操作审计读取失败，请重试"
 
     {:noreply,
-     assign(
-       socket,
-       [
-         {rows_key, []},
-         {total_key, 0},
-         log_feedback: Support.read_error_feedback(reason, message)
-       ]
-     )}
+     ReadFailure.handle(socket, rows_key, :log_feedback, reason, message, [
+       {rows_key, []},
+       {total_key, 0}
+     ])}
   end
 
   defp operation_query(%{"actor" => actor, "action" => action, "resource" => resource}) do

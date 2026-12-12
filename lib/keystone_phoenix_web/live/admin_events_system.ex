@@ -367,88 +367,79 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
   end
 
   def handle_event("refresh-logs", _params, socket) do
-    if Support.panel_allowed?(socket, "logs") do
-      case Support.load_logs_for_socket_result(socket, current_log_filters(socket)) do
-        {:ok, logs} ->
-          {:noreply,
-           assign(socket,
-             login_log_rows: logs.login_log_rows,
-             login_log_total: logs.login_log_total,
-             operation_log_rows: logs.operation_log_rows,
-             operation_log_total: logs.operation_log_total,
-             page_nums:
-               socket.assigns.page_nums
-               |> Map.put("login-logs", 1)
-               |> Map.put("operation-logs", 1),
-             log_feedback: nil
-           )}
+    if Support.authenticated_socket?(socket) do
+      results = Support.load_logs_for_socket_result(socket, current_log_filters(socket))
+      login = apply_log_page(socket, "login-logs", 1, results.login)
+      login_feedback = combined_log_feedback(login, results.login, "login-log:read")
+      operation = apply_log_page(login, "operation-logs", 1, results.operation)
+      operation_feedback = combined_log_feedback(operation, results.operation, "operation-log:read")
 
-        {:error, reason} ->
-          {:noreply,
-           assign(socket,
-             log_feedback: Support.read_error_feedback(reason, "日志刷新失败，请重试")
-           )}
-      end
+      feedback =
+        case {results.login, results.operation} do
+          {{:error, :permission_denied}, {:error, :permission_denied}} ->
+            operation.assigns.log_feedback
+
+          _ ->
+            login_feedback || operation_feedback
+        end
+
+      {:noreply, assign(operation, log_feedback: feedback)}
     else
       {:noreply, socket}
     end
   end
 
   def handle_event("refresh-login-logs", _params, socket) do
-    if Support.panel_allowed?(socket, "login-logs") do
-      filter = Map.get(socket.assigns, :login_log_filter, %{})
+    if Support.authenticated_socket?(socket) do
+      filter = Map.get(socket.assigns, :login_log_filter, %{"username" => "", "status" => ""})
       requested_page = get_in(socket.assigns, [:page_nums, "login-logs"]) || 1
       query = filter |> AuditEvents.login_query() |> Map.put("pageNum", requested_page)
-
-      case AdminReadSupport.login_logs_page(socket, query) do
-        {:ok, result_page} ->
-          {:noreply,
-           assign(socket,
-             login_log_rows: result_page.rows,
-             login_log_total: result_page.total,
-             page_nums: Map.put(socket.assigns.page_nums, "login-logs", requested_page),
-             log_feedback: nil
-           )}
-
-        {:error, reason} ->
-          {:noreply,
-           assign(socket,
-             log_feedback: Support.read_error_feedback(reason, "登录日志刷新失败，请重试")
-           )}
-      end
+      result = AdminReadSupport.login_logs_page(socket, query)
+      {:noreply, apply_log_page(socket, "login-logs", requested_page, result)}
     else
       {:noreply, socket}
     end
   end
 
   def handle_event("refresh-operation-logs", _params, socket) do
-    if Support.panel_allowed?(socket, "operation-logs") do
+    if Support.authenticated_socket?(socket) do
       filter = Map.get(socket.assigns, :operation_log_filter, %{})
       requested_page = get_in(socket.assigns, [:page_nums, "operation-logs"]) || 1
-
-      case AdminReadSupport.operation_logs_page(
-             socket,
-             Map.put(filter, "pageNum", requested_page)
-           ) do
-        {:ok, result_page} ->
-          {:noreply,
-           assign(socket,
-             operation_log_rows: result_page.rows,
-             operation_log_total: result_page.total,
-             page_nums: Map.put(socket.assigns.page_nums, "operation-logs", requested_page),
-             log_feedback: nil
-           )}
-
-        {:error, reason} ->
-          {:noreply,
-           assign(socket,
-             log_feedback: Support.read_error_feedback(reason, "操作审计刷新失败，请重试")
-           )}
-      end
+      result = AdminReadSupport.operation_logs_page(socket, Map.put(filter, "pageNum", requested_page))
+      {:noreply, apply_log_page(socket, "operation-logs", requested_page, result)}
     else
       {:noreply, socket}
     end
   end
+
+  defp apply_log_page(socket, panel, page, {:ok, result}) do
+    {rows_key, total_key, _message} = log_page_keys(panel)
+
+    assign(socket, [
+      {rows_key, result.rows},
+      {total_key, result.total},
+      page_nums: Map.put(socket.assigns.page_nums, panel, page),
+      log_feedback: nil
+    ])
+  end
+
+  defp apply_log_page(socket, panel, _page, {:error, reason}) do
+    {rows_key, _total_key, message} = log_page_keys(panel)
+    ReadFailure.handle(socket, rows_key, :log_feedback, reason, message)
+  end
+
+  # 合并刷新允许只读取其中一类日志；缺少另一类权限时不覆盖合法页面的成功反馈。
+  defp combined_log_feedback(socket, {:error, :permission_denied}, permission) do
+    if Support.permission_socket?(socket, permission), do: socket.assigns.log_feedback, else: nil
+  end
+
+  defp combined_log_feedback(socket, _result, _permission), do: socket.assigns.log_feedback
+
+  defp log_page_keys("login-logs"),
+    do: {:login_log_rows, :login_log_total, "登录日志刷新失败，请重试"}
+
+  defp log_page_keys("operation-logs"),
+    do: {:operation_log_rows, :operation_log_total, "操作审计刷新失败，请重试"}
 
   # 字典类型和条目共享同一读权限及全局范围；授权失败必须一起清理。
   defp dictionary_read_failure(socket, reason, message, extra \\ []) do
@@ -457,7 +448,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
   defp current_log_filters(socket) do
     %{
-      "login" => reset_log_page(Map.get(socket.assigns, :login_log_filter, %{})),
+      "login" =>
+        socket.assigns
+        |> Map.get(:login_log_filter, %{"username" => "", "status" => ""})
+        |> AuditEvents.login_query()
+        |> reset_log_page(),
       "operation" => reset_log_page(Map.get(socket.assigns, :operation_log_filter, %{}))
     }
   end

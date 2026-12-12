@@ -282,7 +282,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     %{types: types, selected: selected, data: data}
   end
 
-  @doc "读取审计日志并保留失败结果，供 LiveView 刷新反馈使用。"
+  @doc "分别保留登录日志和操作审计的读取结果，供独立刷新使用。"
   def load_logs_for_socket_result(socket, filters \\ %{}) when is_map(filters),
     do: AdminReadSupport.logs(socket, filters)
 
