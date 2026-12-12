@@ -22,10 +22,11 @@ defmodule KeystonePhoenixWeb.Live.AdminJobReadFailureTest do
           {"ALL", [], "permission_denied"},
           {"SELF", ["job:read"], "data_scope_denied"}
         ] do
-      denied = Phoenix.Component.assign(socket,
-        current_user: %{user_id: actor.user_id, data_scope: scope},
-        permissions: permissions
-      )
+      denied =
+        Phoenix.Component.assign(socket,
+          current_user: %{user_id: actor.user_id, data_scope: scope},
+          permissions: permissions
+        )
 
       for {event, params} <- [
             {"refresh-jobs", %{}},
@@ -67,9 +68,15 @@ defmodule KeystonePhoenixWeb.Live.AdminJobReadFailureTest do
       )
 
     assert {:ok, %{rows: [_]}} =
-             Job.list_job_logs(%{"jobId" => job.job_id}, authorization: %{
-               principal: %{user_id: actor.user_id, data_scope: "OWNER", permissions: ["job:read"]}
-             })
+             Job.list_job_logs(%{"jobId" => job.job_id},
+               authorization: %{
+                 principal: %{
+                   user_id: actor.user_id,
+                   data_scope: "OWNER",
+                   permissions: ["job:read"]
+                 }
+               }
+             )
 
     Repo.update!(Ecto.Changeset.change(job, created_by: other.user_id))
 
@@ -97,6 +104,19 @@ defmodule KeystonePhoenixWeb.Live.AdminJobReadFailureTest do
     assert rejected.assigns.job_rows == [Job.job_to_map(retained)]
     assert rejected.assigns.job_form == Forms.empty_job_form()
     assert Feedback.code(rejected.assigns.job_feedback) == "resource_not_found"
+
+    # 即使缓存详情及日志页码与深链接一致，也不能跳过当前任务授权。
+    socket =
+      Phoenix.Component.assign(socket,
+        page_nums: %{"jobs" => 1, "job-logs" => 2, "configs" => 3}
+      )
+
+    assert {:noreply, restored} = OperationsDeepLinks.restore_jobs_from_deep_link(socket)
+    assert restored.assigns.job_rows == [Job.job_to_map(retained)]
+    assert restored.assigns.job_total == 1
+    assert restored.assigns.selected_job == nil
+    assert restored.assigns.job_log_rows == []
+    assert Feedback.code(restored.assigns.job_log_feedback) == "resource_not_found"
   end
 
   test "ordinary storage failure retains the task state while unavailable authorization clears it" do
@@ -104,14 +124,22 @@ defmodule KeystonePhoenixWeb.Live.AdminJobReadFailureTest do
     job = create_job(actor, "storage")
     socket = cached_socket(actor, job, "OWNER", ["job:read"])
 
-    failed = ReadFailure.handle(socket, :job_log_rows, :job_log_feedback, :service_unavailable, "读取失败")
+    failed =
+      ReadFailure.handle(socket, :job_log_rows, :job_log_feedback, :service_unavailable, "读取失败")
+
     assert failed.assigns.job_rows == socket.assigns.job_rows
     assert failed.assigns.selected_job == socket.assigns.selected_job
     assert failed.assigns.job_log_rows == socket.assigns.job_log_rows
     assert failed.assigns.page_nums == socket.assigns.page_nums
 
     rejected =
-      ReadFailure.handle(socket, :job_log_rows, :job_log_feedback, :authorization_unavailable, "读取失败")
+      ReadFailure.handle(
+        socket,
+        :job_log_rows,
+        :job_log_feedback,
+        :authorization_unavailable,
+        "读取失败"
+      )
 
     assert_cleared(rejected, "service_unavailable")
   end

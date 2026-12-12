@@ -28,7 +28,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OperationsSelection do
     socket =
       assign(socket,
         job_rows: visible,
-        job_total: max((socket.assigns[:job_total] || length(rows)) - length(rows) + length(visible), 0),
+        job_total:
+          max((socket.assigns[:job_total] || length(rows)) - length(rows) + length(visible), 0),
         selected_job_ids: remaining
       )
 
@@ -49,7 +50,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OperationsSelection do
     cond do
       get_in(socket.assigns, [:job_form, "jobId"]) == job_id ->
         socket = assign(socket, job_form: Forms.empty_job_form())
-        if socket.assigns[:active_modal] == "job", do: assign(socket, active_modal: nil), else: socket
+
+        if socket.assigns[:active_modal] == "job",
+          do: assign(socket, active_modal: nil),
+          else: socket
 
       selected != remaining and socket.assigns[:active_modal] == "job-delete" ->
         assign(socket, active_modal: nil)
