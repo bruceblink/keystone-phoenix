@@ -139,7 +139,9 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     |> Map.put("profile", false)
   end
 
-  def load_users_for_user(user, params \\ %{}) when is_map(user) and is_map(params) do
+  def load_users_for_user(user, params \\ %{})
+
+  def load_users_for_user(user, params) when is_map(user) and is_map(params) do
     if Authz.allowed?(user, "user:read"),
       do: load_all(fn page -> User.list_users(page, user) end, params),
       else: []
@@ -275,7 +277,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     do: AdminReadSupport.logs(socket, filters)
 
   defp empty_dictionary, do: %{types: [], selected: "", data: []}
-  defp load_all(fetcher, params \\ %{}), do: Excel.all_rows(fetcher, params)
+  defp load_all(fetcher, params), do: Excel.all_rows(fetcher, params)
 
   defp load_authorized(fetcher, options, params \\ %{}) do
     case Excel.all_rows_result(fn page -> fetcher.(page, options) end, params) do
