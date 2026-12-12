@@ -31,6 +31,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
     refute access["overview"]
 
     assert
+
     AdminSupport.panel_access(
       ["user:read"],
       %{user_id: "00000000-0000-7000-8000-000000000001", data_scope: "ALL"}
