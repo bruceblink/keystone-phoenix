@@ -99,6 +99,26 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.ReadFailure do
     |> close_modal(["role", "role-delete", "role-permissions"])
   end
 
+  defp clear(socket, :config_rows, _feedback) do
+    socket
+    |> assign(config_rows: [], config_total: 0, config_page_num: 1, config_form: Forms.empty_config_form())
+    |> reset_pages(["configs"])
+    |> close_modal(["config"])
+  end
+
+  defp clear(socket, :notice_rows, _feedback) do
+    socket
+    |> assign(
+      notice_rows: [],
+      notice_total: 0,
+      notice_retry_page: nil,
+      selected_notice_ids: [],
+      notice_form: Forms.empty_notice_form()
+    )
+    |> reset_pages(["notices"])
+    |> close_modal(["notice"])
+  end
+
   defp clear(socket, rows_key, _feedback), do: assign(socket, rows_key, [])
 
   defp reset_pages(socket, panels) do
