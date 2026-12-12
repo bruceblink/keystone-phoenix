@@ -48,7 +48,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.RemainingFeedbackTest do
     %Phoenix.LiveView.Socket{
       assigns:
         Map.merge(
-          %{__changed__: %{}, current_user: %{}, permissions: []},
+          %{
+            __changed__: %{},
+            current_user: %{
+              user_id: "00000000-0000-7000-8000-000000000001",
+              data_scope: "ALL"
+            },
+            permissions: []
+          },
           assigns
         )
     }
