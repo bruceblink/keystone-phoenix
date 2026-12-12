@@ -92,8 +92,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Config do
                )}
 
             {:error, reason} ->
-              {:noreply,
-               read_failure(socket, reason, "配置已删除，但列表刷新失败，请重试", active_modal: nil)}
+              {:noreply, read_failure(socket, reason, "配置已删除，但列表刷新失败，请重试", active_modal: nil)}
           end
 
         {:error, :not_found} ->

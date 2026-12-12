@@ -101,7 +101,12 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.ReadFailure do
 
   defp clear(socket, :config_rows, _feedback) do
     socket
-    |> assign(config_rows: [], config_total: 0, config_page_num: 1, config_form: Forms.empty_config_form())
+    |> assign(
+      config_rows: [],
+      config_total: 0,
+      config_page_num: 1,
+      config_form: Forms.empty_config_form()
+    )
     |> reset_pages(["configs"])
     |> close_modal(["config"])
   end
