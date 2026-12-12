@@ -39,8 +39,13 @@ defmodule KeystonePhoenixWeb.Live.OrganizationDataAuthorizationTest do
     assert {:error, :authorization_required} = OrganizationData.load_menus_result(options)
 
     assert AdminSupport.load_posts(options) == []
-    assert AdminSupport.load_users_for_user(%{permissions: ["user:read"], data_scope: "ALL"}) == []
-    assert AdminSupport.load_depts_for_user(%{permissions: ["department:read"], data_scope: "ALL"}) == []
+    assert AdminSupport.load_users_for_user(%{permissions: ["user:read"], data_scope: "ALL"}) ==
+             []
+
+    assert AdminSupport.load_depts_for_user(%{
+             permissions: ["department:read"],
+             data_scope: "ALL"
+           }) == []
   end
 
   test "department loader requires the department read permission" do
