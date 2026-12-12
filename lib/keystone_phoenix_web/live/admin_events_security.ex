@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Security do
   alias KeystonePhoenix.Auth.ApiKey
   alias KeystonePhoenixWeb.Live.AdminPages.ApiKeys
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminEvents.ApiKeyExpiryTimer
   alias KeystonePhoenixWeb.Live.AdminEvents.ApiKeyPageLoader
   alias KeystonePhoenixWeb.Live.AdminReadSupport
@@ -14,7 +15,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Security do
   alias KeystonePhoenixWeb.LoginNotifications
 
   def handle_event("refresh-api-keys", _params, socket) do
-    if Support.panel_allowed?(socket, "api-keys") do
+    if Support.authenticated_socket?(socket) do
       {:noreply,
        load_page(
          socket,
@@ -213,7 +214,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Security do
 
   # 到期后重读有效筛选，其他筛选只更新时间以更新状态和轮换按钮。
   def handle_info({:api_key_expiry_tick, token}, socket) do
-    if token == socket.assigns[:api_key_expiry_token] and
+    if is_reference(token) and token == socket.assigns[:api_key_expiry_token] and
          socket.assigns.active_panel == "api-keys" do
       socket =
         assign(socket,
@@ -288,30 +289,27 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Security do
         schedule_expiry_timer(socket)
 
       {:error, reason} ->
-        feedback =
-          case reason do
-            # 专用代码说明分页回退期间结果再次变化，用户可刷新后重试。
-            :api_key_page_changed ->
-              Feedback.error(:api_key_page_changed, "列表在读取期间多次变化，请刷新后重试")
-
-            _ ->
-              Support.read_error_feedback(
-                reason,
-                if(success,
-                  do: "#{success}，但列表刷新失败，请重试",
-                  else: "API Key 列表刷新失败，请重试"
-                )
-              )
-          end
-
-        socket =
-          assign(socket,
-            api_key_feedback: feedback,
-            api_key_now: DateTime.utc_now()
-          )
-
-        schedule_expiry_timer(socket)
+        socket
+        |> assign(api_key_now: DateTime.utc_now())
+        |> page_failure(reason, success)
+        |> schedule_expiry_timer()
     end
+  end
+
+  # 分页回退期间结果再次变化仍保留专用错误码和原列表。
+  defp page_failure(socket, :api_key_page_changed, _success) do
+    assign(socket,
+      api_key_feedback: Feedback.error(:api_key_page_changed, "列表在读取期间多次变化，请刷新后重试")
+    )
+  end
+
+  defp page_failure(socket, reason, success) do
+    message =
+      if success,
+        do: "#{success}，但列表刷新失败，请重试",
+        else: "API Key 列表刷新失败，请重试"
+
+    ReadFailure.handle(socket, :api_key_rows, :api_key_feedback, reason, message)
   end
 
   defp schedule_expiry_timer(%{assigns: %{active_panel: "api-keys"}} = socket) do

@@ -3,7 +3,9 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.ReadFailure do
 
   import Phoenix.Component, only: [assign: 2, assign: 3]
 
+  alias KeystonePhoenixWeb.Live.AdminEvents.ApiKeyExpiryTimer
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleSelection
+  alias KeystonePhoenixWeb.Live.AdminPages.ApiKeys
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminPages.Forms
 
@@ -167,6 +169,20 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.ReadFailure do
     )
     |> reset_pages(["jobs", "job-logs"])
     |> close_modal(["job", "job-delete"])
+  end
+
+  defp clear(socket, :api_key_rows, _feedback) do
+    socket
+    |> ApiKeyExpiryTimer.cancel()
+    |> assign(
+      api_key_rows: [],
+      api_key_total: 0,
+      api_key_form: ApiKeys.empty_form(),
+      api_key_scope_query: "",
+      issued_api_key: nil
+    )
+    |> reset_pages(["api-keys"])
+    |> close_modal(["api-key"])
   end
 
   defp clear(socket, rows_key, _feedback), do: assign(socket, rows_key, [])
