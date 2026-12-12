@@ -76,7 +76,7 @@ GitHub Actions 只为稳定语义版本标签发布
 
 当前 Fly 运行配置使用新加坡单节点 `shared-cpu-1x`、512MB 内存和 5GB 加密卷。卷挂载到 `/var/lib/keystone/resources`，用于保存头像和普通上传文件。最小运行实例设为 1，确保定时任务调度器持续运行。
 
-Fly readiness check 使用 `/api/v1/health/ready`，会检查 PostgreSQL、ETS 和文件目录，并通过 `Host: dash.likanug.top` 发送请求。上传目录持久化检查可以使用 `fly volumes list --app keystone-phoenix` 和一次受控的 `fly machine restart` 完成。
+Fly 例行 readiness check 每 60 秒访问 `/api/v1/health/local`，仅检查 ETS 和文件目录，不访问 PostgreSQL。部署完成后 CI 调用 `/api/v1/health/ready` 检查全部依赖；该接口也用于按需诊断。数据库异常不再由例行 Fly 检查直接判定。Fly 探针通过 `Host: dash.likanug.top` 发送请求。上传目录持久化检查可以使用 `fly volumes list --app keystone-phoenix` 和一次受控的 `fly machine restart` 完成。
 
 启用工作流前，在 Fly.io 创建只允许部署 `keystone-phoenix` 的 token，并把完整 token 保存为 GitHub 仓库 Secret `FLY_API_TOKEN`。token 只保存于 GitHub Secret，不写入仓库或工作流日志：
 
@@ -90,8 +90,8 @@ The release reads `DATABASE_URL`, `SECRET_KEY_BASE`, `JWT_PRIVATE_KEY`, and
 `PHX_HOST` at runtime. Use `/api/v1/health` for liveness; rebuildable cache
 data is kept in the local ETS store.
 Production enables PostgreSQL TLS by default. Set `DATABASE_SSL_ALLOW_INSECURE=true` only for a trusted local test network; optionally set
-`DATABASE_SSL_CA` to a CA bundle path. `POOL_SIZE` and `POOL_COUNT` control
-the PostgreSQL connection pools. `AUTH_SESSION_CLEANUP_INTERVAL_MS` and
+`DATABASE_SSL_CA` to a CA bundle path. `POOL_SIZE`, `POOL_COUNT`, and
+`POOL_IDLE_INTERVAL_MS` control the PostgreSQL connection pools. `AUTH_SESSION_CLEANUP_INTERVAL_MS` and
 `MONITOR_SNAPSHOT_INTERVAL_MS` control the OTP cleanup and monitoring workers.
 Scheduler polling and task concurrency can be adjusted with `JOB_SCHEDULER_INTERVAL_MS`,
 `JOB_TASK_MAX_CHILDREN`, and `JOB_EXECUTION_TIMEOUT_MS`.

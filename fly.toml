@@ -28,6 +28,11 @@ swap_size_mb = 512
   TRUSTED_PROXY_CIDRS = ""
   POOL_SIZE = "2"
   POOL_COUNT = "1"
+  POOL_IDLE_INTERVAL_MS = "600000"
+  AUTH_SESSION_CLEANUP_INTERVAL_MS = "600000"
+  MFA_CHALLENGE_CLEANUP_INTERVAL_MS = "600000"
+  PASSKEY_CLEANUP_INTERVAL_MS = "600000"
+  TELEMETRY_AUTH_SESSION_PERIOD_MS = "600000"
   JOB_SCHEDULER_ENABLED = "true"
   JOB_SCHEDULER_EMPTY_INTERVAL_MS = "600000"
   JOB_TASK_MAX_CHILDREN = "4"
@@ -52,11 +57,11 @@ swap_size_mb = 512
     hard_limit = 40
 
   [[http_service.checks]]
-    interval = "15s"
+    interval = "60s"
     timeout = "5s"
     grace_period = "30s"
     method = "GET"
-    path = "/api/v1/health/ready"
+    path = "/api/v1/health/local"
 
     [http_service.checks.headers]
       Host = "dash.likanug.top"

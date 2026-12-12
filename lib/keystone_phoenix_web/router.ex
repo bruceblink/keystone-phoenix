@@ -147,6 +147,7 @@ defmodule KeystonePhoenixWeb.Router do
 
     get "/health", HealthController, :show
     get "/health/ready", HealthController, :ready
+    get "/health/local", HealthController, :local
     get "/file/download", FileController, :download
     post "/file/upload", FileController, :upload
     post "/file/uploads", FileController, :uploads

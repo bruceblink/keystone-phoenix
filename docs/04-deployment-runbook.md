@@ -24,7 +24,7 @@ fly machine list --app keystone-phoenix
 curl --fail https://dash.likanug.top/api/v1/health/ready
 ```
 
-`/api/v1/health/ready` 必须返回 `status=READY`，并显示 `database=UP`、`cache=UP` 和 `storage=UP`。Fly check 通过 `Host: dash.likanug.top` 访问该路径。卷重启持久化检查应在维护窗口执行，验证上传目录中的测试文件在 Machine 重启后仍存在，再删除测试文件。
+`/api/v1/health/ready` 必须返回 `status=READY`，并显示 `database=UP`、`cache=UP` 和 `storage=UP`。CI 在部署完成后检查此接口。Fly 例行检查通过 `Host: dash.likanug.top` 每 60 秒访问 `/api/v1/health/local`，检查 ETS 和文件目录，不探测 PostgreSQL；数据库故障需要按需执行完整检查或通过真实业务错误发现。卷重启持久化检查应在维护窗口执行，验证上传目录中的测试文件在 Machine 重启后仍存在，再删除测试文件。
 
 ## 构建和迁移
 

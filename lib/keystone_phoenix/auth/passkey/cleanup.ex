@@ -5,7 +5,7 @@ defmodule KeystonePhoenix.Auth.Passkey.Cleanup do
 
   alias KeystonePhoenix.Auth.Passkey.Challenge
 
-  @default_interval_ms 60_000
+  @default_interval_ms 600_000
 
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 

@@ -86,8 +86,12 @@ defmodule KeystonePhoenixWeb.Telemetry do
       summary("vm.total_run_queue_lengths.io"),
 
       # Keystone runtime metrics
-      last_value("keystone_phoenix.runtime.cache_entries"),
-      last_value("keystone_phoenix.runtime.captcha_entries"),
+      last_value("keystone_phoenix.runtime.cache_entries",
+        event_name: [:keystone_phoenix, :runtime, :local]
+      ),
+      last_value("keystone_phoenix.runtime.captcha_entries",
+        event_name: [:keystone_phoenix, :runtime, :local]
+      ),
       last_value("keystone_phoenix.runtime.auth_sessions"),
       last_value("keystone_phoenix.repo.pool.ready_connections"),
       last_value("keystone_phoenix.repo.pool.checkout_queue_length"),
@@ -102,7 +106,23 @@ defmodule KeystonePhoenixWeb.Telemetry do
     ]
   end
 
-  @doc "Emits low-cost runtime gauges for ETS and PostgreSQL-backed sessions."
+  @doc "Emits local runtime gauges without a database query."
+  def measure_local_runtime do
+    :telemetry.execute(
+      [:keystone_phoenix, :runtime, :local],
+      %{
+        cache_entries: Cache.stats().entries,
+        captcha_entries: :ets.info(RuntimeStore.captcha_table(), :size)
+      },
+      %{}
+    )
+  rescue
+    _error -> :ok
+  catch
+    :exit, _reason -> :ok
+  end
+
+  @doc "Emits runtime gauges including the PostgreSQL-backed session count."
   def measure_runtime do
     sessions =
       case Session.count_active() do
@@ -155,7 +175,7 @@ defmodule KeystonePhoenixWeb.Telemetry do
     [
       # A module, function and arguments to be invoked periodically.
       # This function must call :telemetry.execute/3 and a metric must be added above.
-      {__MODULE__, :measure_runtime, []},
+      {__MODULE__, :measure_local_runtime, []},
       {__MODULE__, :measure_repo_pool, []}
     ]
   end
@@ -163,7 +183,19 @@ defmodule KeystonePhoenixWeb.Telemetry do
   # 测试环境使用 SQL sandbox。关闭周期性数据库采样，避免后台进程在测试 owner 退出后继续读取数据库。
   defp telemetry_poller_child do
     if Application.get_env(:keystone_phoenix, :telemetry_poller_enabled, true) do
-      {:telemetry_poller, measurements: periodic_measurements(), period: telemetry_period()}
+      session_period = auth_session_period()
+
+      [
+        {:telemetry_poller, measurements: periodic_measurements(), period: telemetry_period()},
+        Supervisor.child_spec(
+          {:telemetry_poller,
+           measurements: [{__MODULE__, :measure_runtime, []}],
+           period: session_period,
+           init_delay: session_period,
+           name: KeystonePhoenixWeb.AuthSessionTelemetryPoller},
+          id: KeystonePhoenixWeb.AuthSessionTelemetryPoller
+        )
+      ]
     else
       []
     end
@@ -240,6 +272,11 @@ defmodule KeystonePhoenixWeb.Telemetry do
        do: true
 
   defp valid_pool_metric?(_metric), do: false
+
+  defp auth_session_period do
+    Application.get_env(:keystone_phoenix, :telemetry_auth_session_period_ms, 600_000)
+    |> max(1_000)
+  end
 
   defp telemetry_period do
     Application.get_env(:keystone_phoenix, :telemetry_period_ms, 10_000)

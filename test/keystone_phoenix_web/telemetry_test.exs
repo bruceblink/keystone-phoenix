@@ -16,8 +16,39 @@ defmodule KeystonePhoenixWeb.TelemetryTest do
     assert "keystone_phoenix.repo.pool.alert.count" in metric_names
     assert "keystone_phoenix.job.run.duration" in metric_names
     assert function_exported?(Telemetry, :measure_runtime, 0)
+    assert function_exported?(Telemetry, :measure_local_runtime, 0)
     assert function_exported?(Telemetry, :measure_repo_pool, 0)
     assert Application.get_env(:keystone_phoenix, :telemetry_console_reporter) == false
+  end
+
+  test "local runtime and repository pool sampling do not query PostgreSQL" do
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach_many(
+        handler,
+        [[:keystone_phoenix, :repo, :query], [:keystone_phoenix, :runtime, :local]],
+        &__MODULE__.observe_local_measurement/4,
+        self()
+      )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    assert :ok = Telemetry.measure_local_runtime()
+    assert_receive {:local_runtime, %{cache_entries: cache, captcha_entries: captchas}}
+    assert cache >= 0
+    assert captchas >= 0
+
+    assert :ok = Telemetry.measure_repo_pool()
+    refute_received :telemetry_query
+  end
+
+  def observe_local_measurement([:keystone_phoenix, :repo, :query], _, _, owner) do
+    if self() == owner, do: send(owner, :telemetry_query)
+  end
+
+  def observe_local_measurement([:keystone_phoenix, :runtime, :local], measurements, _, owner) do
+    send(owner, {:local_runtime, measurements})
   end
 
   test "measures the repository pool without affecting the caller" do

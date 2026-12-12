@@ -116,6 +116,7 @@ if config_env() == :prod do
     url: database_url,
     pool_size: parse_integer_env.("POOL_SIZE", 10, 1, 1_000),
     pool_count: parse_integer_env.("POOL_COUNT", 1, 1, 100),
+    idle_interval: parse_integer_env.("POOL_IDLE_INTERVAL_MS", 600_000, 1_000, 86_400_000),
     socket_options: maybe_ipv6
 
   config :keystone_phoenix,
@@ -129,16 +130,20 @@ if config_env() == :prod do
     job_execution_timeout_ms:
       parse_integer_env.("JOB_EXECUTION_TIMEOUT_MS", 30_000, 250, 86_400_000),
     auth_session_cleanup_interval_ms:
-      parse_integer_env.("AUTH_SESSION_CLEANUP_INTERVAL_MS", 60_000, 250, 86_400_000),
+      parse_integer_env.("AUTH_SESSION_CLEANUP_INTERVAL_MS", 600_000, 250, 86_400_000),
     mfa_challenge_cleanup_interval_ms:
-      parse_integer_env.("MFA_CHALLENGE_CLEANUP_INTERVAL_MS", 60_000, 1_000, 86_400_000),
+      parse_integer_env.("MFA_CHALLENGE_CLEANUP_INTERVAL_MS", 600_000, 1_000, 86_400_000),
     mfa_challenge_cleanup_batch_size:
       parse_integer_env.("MFA_CHALLENGE_CLEANUP_BATCH_SIZE", 500, 1, 10_000),
+    passkey_cleanup_interval_ms:
+      parse_integer_env.("PASSKEY_CLEANUP_INTERVAL_MS", 600_000, 1_000, 86_400_000),
     jwt_key_registry_cleanup_interval_ms:
       parse_integer_env.("JWT_KEY_REGISTRY_CLEANUP_INTERVAL_MS", 3_600_000, 1_000, 86_400_000),
     monitor_snapshot_interval_ms:
       parse_integer_env.("MONITOR_SNAPSHOT_INTERVAL_MS", 1_000, 250, 86_400_000),
     telemetry_period_ms: parse_integer_env.("TELEMETRY_PERIOD_MS", 10_000, 250, 86_400_000),
+    telemetry_auth_session_period_ms:
+      parse_integer_env.("TELEMETRY_AUTH_SESSION_PERIOD_MS", 600_000, 1_000, 86_400_000),
     telemetry_console_reporter:
       System.get_env("TELEMETRY_CONSOLE_REPORTER", "false") in ["true", "1"],
     repo_pool_queue_alert_threshold:
