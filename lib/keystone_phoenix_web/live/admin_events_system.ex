@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
   alias KeystonePhoenixWeb.Live.OperationAudit
   alias KeystonePhoenixWeb.Live.AdminEvents.Audit, as: AuditEvents
   alias KeystonePhoenixWeb.Live.AdminEvents.Notices
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
@@ -16,7 +17,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
     do: Notices.handle_event(event, params, socket)
 
   def handle_event("refresh-dicts", _params, socket) do
-    if Support.panel_allowed?(socket, "dicts") do
+    if Support.authenticated_socket?(socket) do
       case AdminReadSupport.dictionary_page(
              socket,
              socket.assigns.selected_dict_type,
@@ -37,10 +38,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
            )}
 
         {:error, reason} ->
-          {:noreply,
-           assign(socket,
-             dict_feedback: Support.read_error_feedback(reason, "字典数据刷新失败，请重试")
-           )}
+          {:noreply, dictionary_read_failure(socket, reason, "字典数据刷新失败，请重试")}
       end
     else
       {:noreply, socket}
@@ -48,8 +46,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
   end
 
   def handle_event("select-dict-type", %{"dict-type" => dict_type}, socket) do
-    if Support.panel_allowed?(socket, "dicts") and
-         Support.dict_type_allowed?(socket, dict_type) do
+    if Support.authenticated_socket?(socket) and is_binary(dict_type) and dict_type != "" and
+         Enum.any?(socket.assigns[:dict_type_rows] || [], &(&1["dictType"] == dict_type)) do
       case AdminReadSupport.dictionary_data_page(
              socket,
              dict_type,
@@ -69,10 +67,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
            )}
 
         {:error, reason} ->
-          {:noreply,
-           assign(socket,
-             dict_feedback: Support.read_error_feedback(reason, "字典条目读取失败，请重试")
-           )}
+          {:noreply, dictionary_read_failure(socket, reason, "字典条目读取失败，请重试")}
       end
     else
       {:noreply, socket}
@@ -80,7 +75,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
   end
 
   def handle_event("filter-dict-data", params, socket) do
-    if Support.panel_allowed?(socket, "dicts") and socket.assigns.selected_dict_type != "" do
+    if Support.authenticated_socket?(socket) and socket.assigns.selected_dict_type != "" do
       filter = %{"keyword" => String.trim(to_string(params["dictDataKeyword"] || ""))}
 
       case AdminReadSupport.dictionary_data_page(
@@ -100,10 +95,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
            )}
 
         {:error, reason} ->
-          {:noreply,
-           assign(socket,
-             dict_feedback: Support.read_error_feedback(reason, "字典条目筛选失败，请重试")
-           )}
+          {:noreply, dictionary_read_failure(socket, reason, "字典条目筛选失败，请重试")}
       end
     else
       {:noreply, socket}
@@ -132,10 +124,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
              )}
 
           {:error, reason} ->
-            {:noreply,
-             assign(socket,
-               dict_feedback: Support.read_error_feedback(reason, "字典条目读取失败，请重试")
-             )}
+            {:noreply, dictionary_read_failure(socket, reason, "字典条目读取失败，请重试")}
         end
 
       _ ->
@@ -215,14 +204,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
             {:error, reason} ->
               {:noreply,
-               assign(socket,
-                 active_modal: nil,
-                 dict_feedback:
-                   Support.read_error_feedback(
-                     reason,
-                     "字典类型已保存，但列表刷新失败，请重试"
-                   )
-               )}
+               dictionary_read_failure(socket, reason, "字典类型已保存，但列表刷新失败，请重试", active_modal: nil)}
           end
 
         error ->
@@ -257,14 +239,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
             {:error, reason} ->
               {:noreply,
-               assign(socket,
-                 active_modal: nil,
-                 dict_feedback:
-                   Support.read_error_feedback(
-                     reason,
-                     "字典类型已删除，但列表刷新失败，请重试"
-                   )
-               )}
+               dictionary_read_failure(socket, reason, "字典类型已删除，但列表刷新失败，请重试", active_modal: nil)}
           end
 
         error ->
@@ -345,10 +320,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
             {:error, reason} ->
               {:noreply,
-               assign(socket,
-                 dict_feedback: Support.read_error_feedback(reason, "字典数据已保存，但列表刷新失败，请重试"),
-                 active_modal: nil
-               )}
+               dictionary_read_failure(socket, reason, "字典数据已保存，但列表刷新失败，请重试", active_modal: nil)}
           end
 
         error ->
@@ -383,10 +355,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
 
             {:error, reason} ->
               {:noreply,
-               assign(socket,
-                 dict_feedback: Support.read_error_feedback(reason, "字典数据已删除，但列表刷新失败，请重试"),
-                 active_modal: nil
-               )}
+               dictionary_read_failure(socket, reason, "字典数据已删除，但列表刷新失败，请重试", active_modal: nil)}
           end
 
         error ->
@@ -479,6 +448,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
     else
       {:noreply, socket}
     end
+  end
+
+  # 字典类型和条目共享同一读权限及全局范围；授权失败必须一起清理。
+  defp dictionary_read_failure(socket, reason, message, extra \\ []) do
+    ReadFailure.handle(socket, :dict_type_rows, :dict_feedback, reason, message, extra)
   end
 
   defp current_log_filters(socket) do

@@ -8,6 +8,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
   alias KeystonePhoenix.Log
   alias KeystonePhoenixWeb.Live.AdminPages.Feedback
   alias KeystonePhoenixWeb.Live.AdminPages.FilterNavigation
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
   alias KeystonePhoenixWeb.Live.OperationAudit
@@ -94,10 +95,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
     do: paginate_logs(socket, "operation", page)
 
   def handle_event("filter-dict-types", params, socket) do
-    if Support.panel_allowed?(socket, "dicts") do
+    if Support.authenticated_socket?(socket) do
       keyword = String.trim(to_string(params["dictTypeKeyword"] || ""))
 
-      # 字典筛选只更新当前服务端页，读取失败时保留上一次成功的条目页。
+      # 普通读取失败保留上次条目页；授权失败同时清空类型和条目。
       case AdminReadSupport.dictionary_page(
              socket,
              socket.assigns.selected_dict_type,
@@ -140,18 +141,26 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Audit do
 
             {:error, reason} ->
               {:noreply,
-               assign(socket,
+               ReadFailure.handle(
+                 socket,
+                 :dict_type_rows,
+                 :dict_feedback,
+                 reason,
+                 "字典条目筛选失败，请重试",
                  dict_type_filter: %{"keyword" => keyword},
-                 dict_type_rows: filtered_types,
-                 dict_feedback: Support.read_error_feedback(reason, "字典条目筛选失败，请重试")
+                 dict_type_rows: filtered_types
                )}
           end
 
         {:error, reason} ->
           {:noreply,
-           assign(socket,
-             dict_type_filter: %{"keyword" => keyword},
-             dict_feedback: Support.read_error_feedback(reason, "字典类型筛选失败，请重试")
+           ReadFailure.handle(
+             socket,
+             :dict_type_rows,
+             :dict_feedback,
+             reason,
+             "字典类型筛选失败，请重试",
+             dict_type_filter: %{"keyword" => keyword}
            )}
       end
     else

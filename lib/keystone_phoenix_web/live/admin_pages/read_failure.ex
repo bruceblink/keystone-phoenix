@@ -124,6 +124,20 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.ReadFailure do
     |> close_modal(["notice"])
   end
 
+  defp clear(socket, rows_key, _feedback) when rows_key in [:dict_type_rows, :dict_data_rows] do
+    socket
+    |> assign(
+      dict_type_rows: [],
+      dict_data_rows: [],
+      dict_data_total: 0,
+      selected_dict_type: "",
+      dict_type_form: Forms.empty_dict_type_form(),
+      dict_data_form: Forms.empty_dict_data_form()
+    )
+    |> reset_pages(["dict-data"])
+    |> close_modal(["dict-type", "dict-data"])
+  end
+
   defp clear(socket, rows_key, _feedback), do: assign(socket, rows_key, [])
 
   defp reset_pages(socket, panels) do

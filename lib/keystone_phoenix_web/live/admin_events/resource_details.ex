@@ -4,6 +4,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails do
   import Phoenix.Component, only: [assign: 2]
 
   alias KeystonePhoenix.{Config, Dictionary, Menu, Notice, Post, Role}
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   # Static dispatch only: event parameters never choose a module or function.
@@ -51,6 +52,20 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ResourceDetails do
 
   @doc "Closes the editor on failure and removes data no longer authorized."
   def reject(socket, kind, id, reason) do
+    if kind in [:dict_type, :dict_data] and ReadFailure.authorization_failure?(reason) do
+      ReadFailure.handle(
+        socket,
+        :dict_type_rows,
+        :dict_feedback,
+        reason,
+        "字典详情授权失败，请重试"
+      )
+    else
+      reject_detail(socket, kind, id, reason)
+    end
+  end
+
+  defp reject_detail(socket, kind, id, reason) do
     {rows_key, id_key, form_key, feedback_key, total_key, selection_key, label, _, _, _, empty} =
       Map.fetch!(@resources, kind)
 
