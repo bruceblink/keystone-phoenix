@@ -372,7 +372,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
       login = apply_log_page(socket, "login-logs", 1, results.login)
       login_feedback = combined_log_feedback(login, results.login, "login-log:read")
       operation = apply_log_page(login, "operation-logs", 1, results.operation)
-      operation_feedback = combined_log_feedback(operation, results.operation, "operation-log:read")
+
+      operation_feedback =
+        combined_log_feedback(operation, results.operation, "operation-log:read")
 
       feedback =
         case {results.login, results.operation} do
@@ -405,7 +407,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.System do
     if Support.authenticated_socket?(socket) do
       filter = Map.get(socket.assigns, :operation_log_filter, %{})
       requested_page = get_in(socket.assigns, [:page_nums, "operation-logs"]) || 1
-      result = AdminReadSupport.operation_logs_page(socket, Map.put(filter, "pageNum", requested_page))
+
+      result =
+        AdminReadSupport.operation_logs_page(socket, Map.put(filter, "pageNum", requested_page))
+
       {:noreply, apply_log_page(socket, "operation-logs", requested_page, result)}
     else
       {:noreply, socket}
