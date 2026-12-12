@@ -254,7 +254,6 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   def login_logs_page(socket, params \\ %{}) do
     read_log_page(
       socket,
-      "login-log:read",
       &Log.list_login_logs/2,
       params,
       "login-logs"
@@ -265,57 +264,28 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   def operation_logs_page(socket, params \\ %{}) do
     read_log_page(
       socket,
-      "operation-log:read",
       &Log.list_operation_logs/2,
       params,
       "operation-logs"
     )
   end
 
-  @doc "读取登录日志和操作审计，并保留任一查询失败结果。"
+  @doc "独立读取两类审计日志，保留各自的授权和查询结果。"
   def logs(socket, filters \\ %{}) do
-    login_filter = Map.get(filters, "login", %{})
-    operation_filter = Map.get(filters, "operation", %{})
-
-    with {:ok, login_page} <-
-           login_logs_page(socket, login_filter),
-         {:ok, operation_page} <-
-           operation_logs_page(socket, operation_filter) do
-      {:ok,
-       %{
-         login_log_rows: login_page.rows,
-         login_log_total: login_page.total,
-         operation_log_rows: operation_page.rows,
-         operation_log_total: operation_page.total
-       }}
-    end
+    %{
+      login: login_logs_page(socket, Map.get(filters, "login", %{})),
+      operation: operation_logs_page(socket, Map.get(filters, "operation", %{}))
+    }
   end
 
-  defp read_log_page(socket, permission, authorized_fetcher, params, panel) do
-    log_page(
-      socket,
-      Support.authorization_options(socket),
-      permission,
-      authorized_fetcher,
-      params,
-      panel
-    )
+  defp read_log_page(socket, authorized_fetcher, params, panel) do
+    authorized_fetcher.(page_params(socket, panel, params), Support.authorization_options(socket))
   rescue
     _error -> {:error, :service_unavailable}
   end
 
   defp dictionary_types(_socket, options, params) do
     load_authorized(fn page -> Dictionary.list_dict_types(page, options) end, params)
-  end
-
-  defp log_page(socket, options, permission, authorized_fetcher, filters, panel) do
-    params = page_params(socket, panel, filters)
-
-    if Support.permission_socket?(socket, permission) do
-      authorized_fetcher.(params, options)
-    else
-      {:ok, %{rows: [], total: 0, page: params["pageNum"], size: params["pageSize"]}}
-    end
   end
 
   defp page_params(socket, panel, filters) do

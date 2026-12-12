@@ -138,6 +138,18 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.ReadFailure do
     |> close_modal(["dict-type", "dict-data"])
   end
 
+  defp clear(socket, :login_log_rows, _feedback) do
+    socket
+    |> assign(login_log_rows: [], login_log_total: 0)
+    |> reset_pages(["login-logs"])
+  end
+
+  defp clear(socket, :operation_log_rows, _feedback) do
+    socket
+    |> assign(operation_log_rows: [], operation_log_total: 0)
+    |> reset_pages(["operation-logs"])
+  end
+
   defp clear(socket, rows_key, _feedback), do: assign(socket, rows_key, [])
 
   defp reset_pages(socket, panels) do
