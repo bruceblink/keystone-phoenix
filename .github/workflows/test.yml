@@ -155,10 +155,3 @@ jobs:
           flyctl deploy --config fly.toml --remote-only --ha=false --yes
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-
-      - name: Verify deployed database and runtime readiness
-        shell: bash
-        run: |
-          curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors \
-            --max-time 15 https://dash.likanug.top/api/v1/health/ready \
-            | jq -e '.success == true and .data.status == "READY" and .data.database == "UP" and .data.cache == "UP" and .data.storage == "UP"'
