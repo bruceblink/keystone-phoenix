@@ -4,6 +4,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OperationsDeepLinks do
   import Phoenix.Component, only: [assign: 2]
 
   alias KeystonePhoenixWeb.Live.AdminEvents.Operations, as: OperationsEvents
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminReadSupport, as: ReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
@@ -18,7 +19,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OperationsDeepLinks do
         "pageSize" => get_in(socket.assigns, [:page_sizes, "jobs"]) || 20
       })
 
-    if Support.panel_allowed?(socket, "jobs") do
+    if Support.authenticated_socket?(socket) do
       case ReadSupport.jobs_page(socket, params) do
         {:ok, result} ->
           socket =
@@ -33,11 +34,10 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OperationsDeepLinks do
 
         {:error, reason} ->
           {:noreply,
-           assign(socket,
+           ReadFailure.handle(socket, :job_rows, :job_feedback, reason, "任务列表读取失败，请重试",
              job_rows: [],
              job_total: 0,
-             selected_job_ids: [],
-             job_feedback: Support.read_error_feedback(reason, "任务列表读取失败，请重试")
+             selected_job_ids: []
            )}
       end
     else

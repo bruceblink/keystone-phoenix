@@ -51,6 +51,13 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
     load_authorized(&Job.list_job_logs(&1, Support.authorization_options(socket)))
   end
 
+  @doc "读取当前主体范围内的任务详情，保留授权与存储失败。"
+  def job_detail(socket, job_id) do
+    Job.get_job(job_id, Support.authorization_options(socket))
+  rescue
+    _error -> {:error, :service_unavailable}
+  end
+
   @doc "读取当前任务的执行日志页，并保留总数和服务错误。"
   def job_logs_page(socket, params \\ %{}) do
     Job.list_job_logs(params, Support.authorization_options(socket))
