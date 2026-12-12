@@ -189,7 +189,7 @@ defmodule KeystonePhoenixWeb.LoginLive do
            ] do
     case Integer.parse(to_string(page)) do
       {page, ""} when page > 0 ->
-        if panel in ["jobs", "notices", "role-users-allocated", "role-users-unallocated"] do
+        if panel in ["jobs", "notices", "online-users", "role-users-allocated", "role-users-unallocated"] do
           # 查询成功后才更新页码；失败时保留旧页和旧选择。
           dispatch_pagination(panel, page, socket)
         else
@@ -279,9 +279,9 @@ defmodule KeystonePhoenixWeb.LoginLive do
   defp dispatch_pagination("operation-logs", page, socket),
     do: AuditEvents.handle_event("paginate-operation-logs", %{"page" => page}, socket)
 
-  defp dispatch_pagination("online-users", _page, socket) do
-    if AdminSupport.panel_allowed?(socket, "monitor"),
-      do: {:noreply, AdminSupport.assign_monitor(socket)},
+  defp dispatch_pagination("online-users", page, socket) do
+    if MonitorSupport.refresh_allowed?(socket),
+      do: {:noreply, AdminSupport.assign_monitor(socket, nil, page)},
       else: {:noreply, socket}
   end
 

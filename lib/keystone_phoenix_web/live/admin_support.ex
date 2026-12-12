@@ -350,8 +350,8 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
 
   def dept_depth(ancestors), do: OrganizationData.dept_depth(ancestors)
 
-  def assign_monitor(socket, feedback \\ nil) do
-    MonitorSupport.assign_monitor(socket, feedback)
+  def assign_monitor(socket, feedback \\ nil, requested_page \\ nil) do
+    MonitorSupport.assign_monitor(socket, feedback, requested_page)
   end
 
   def assign_monitor_resource(socket, resource),

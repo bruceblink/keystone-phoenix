@@ -8,6 +8,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
   require Logger
 
   alias KeystonePhoenix.Monitor
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
 
   @resources [:server, :network, :cache, :online_users]
 
@@ -23,25 +24,24 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
     end)
   end
 
-  # 单项重试只访问对应接口，避免无关资源失败覆盖页面状态。
-  def load_resource(resource, admin?, permissions, page_num, page_size, options \\ []) do
+  # 兼容旧调用形状；布尔管理员标记及独立权限列表不能代替显式主体授权。
+  def load_resource(resource, _admin?, _permissions, page_num, page_size, options \\ []) do
     case resource do
-      :server -> load_server(admin?, permissions, options)
-      :network -> load_network(admin?, permissions, options)
-      :cache -> load_cache(admin?, permissions, options)
-      :online_users -> load_online_users(admin?, permissions, page_num, page_size, options)
+      :server -> load_server(options)
+      :network -> load_network(options)
+      :cache -> load_cache(options)
+      :online_users -> load_online_users(page_num, page_size, options)
       _ -> %{}
     end
   end
 
-  defp load_server(admin?, permissions, options) do
+  defp load_server(options) do
     read_resource(
       :server,
-      admin? or "server:read" in permissions,
       "主机信息",
       %{server_info: %{}},
       fn ->
-        case monitor_call(options, &Monitor.server_info/0, &Monitor.server_info/1) do
+        case Monitor.server_info(options) do
           {:ok, info} -> %{server_info: info}
           {:error, reason} -> {:error, reason}
           _ -> {:error, :unavailable}
@@ -50,14 +50,13 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
     )
   end
 
-  defp load_network(admin?, permissions, options) do
+  defp load_network(options) do
     read_resource(
       :network,
-      admin? or "server:read" in permissions,
       "网络状态",
       %{network_status: %{}},
       fn ->
-        case monitor_call(options, &Monitor.network_status/0, &Monitor.network_status/1) do
+        case Monitor.network_status(options) do
           {:error, reason} -> {:error, reason}
           status when is_map(status) -> %{network_status: status}
           _ -> {:error, :unavailable}
@@ -66,14 +65,13 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
     )
   end
 
-  defp load_cache(admin?, permissions, options) do
+  defp load_cache(options) do
     read_resource(
       :cache,
-      admin? or "cache:refresh" in permissions,
       "缓存统计",
       %{cache_info: %{}},
       fn ->
-        case monitor_call(options, &Monitor.cache_info/0, &Monitor.cache_info/1) do
+        case Monitor.cache_info(options) do
           {:ok, info} -> %{cache_info: info}
           {:error, reason} -> {:error, reason}
           _ -> {:error, :unavailable}
@@ -82,23 +80,17 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
     )
   end
 
-  defp load_online_users(admin?, permissions, page_num, page_size, options) do
+  defp load_online_users(page_num, page_size, options) do
     read_resource(
       :online_users,
-      admin? or "online-session:read" in permissions,
       "在线会话",
       %{online_users: [], online_user_total: 0},
       fn ->
         params = %{"pageNum" => page_num, "pageSize" => page_size}
 
-        result =
-          if options == [],
-            do: Monitor.online_users(params),
-            else: Monitor.online_users(params, options)
-
-        case result do
+        case Monitor.online_users(params, options) do
           {:ok, %{rows: rows, total: total}} ->
-            %{online_users: rows, online_user_total: total}
+            %{online_users: rows, online_user_total: total, online_users_page: page_num}
 
           {:error, reason} ->
             {:error, reason}
@@ -110,36 +102,35 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
     )
   end
 
-  # 权限在查询入口检查；接口返回的权限或范围错误也保持为拒绝状态。
-  defp read_resource(resource, allowed?, title, defaults, read) do
+  # 所有资源通过带主体的领域查询；缺失或失败的授权不能继续显示旧值。
+  defp read_resource(resource, title, defaults, read) do
     result =
-      if allowed? do
-        try do
-          read.()
-        rescue
-          error -> {:error, error}
-        end
-      else
-        {:forbidden, :permission_denied}
+      try do
+        read.()
+      rescue
+        error -> {:error, error}
       end
 
     case result do
       attrs when is_map(attrs) ->
         resource_result(resource, :available, nil, attrs)
 
-      {:error, reason} when reason in [:permission_denied, :data_scope_denied] ->
-        resource_result(resource, :forbidden, "当前账号没有读取#{title}的权限。", defaults)
-
-      {:forbidden, _reason} ->
-        resource_result(resource, :forbidden, "当前账号没有读取#{title}的权限。", defaults)
+      {:error, :authorization_unavailable} ->
+        resource_result(resource, :unavailable, "#{title}授权暂不可用，已清空旧数据。", defaults)
+        |> put_in([:resource_states, resource, :reason], :authorization_unavailable)
 
       {:error, reason} ->
-        Logger.warning("monitor snapshot resource read failed",
-          resource: resource,
-          reason: safe_error_reason(reason)
-        )
+        if ReadFailure.authorization_failure?(reason) do
+          resource_result(resource, :forbidden, "当前账号没有读取#{title}的权限。", defaults)
+          |> put_in([:resource_states, resource, :reason], reason)
+        else
+          Logger.warning("monitor snapshot resource read failed",
+            resource: resource,
+            reason: safe_error_reason(reason)
+          )
 
-        resource_result(resource, :unavailable, "#{title}暂不可用，请重试。", defaults)
+          resource_result(resource, :unavailable, "#{title}暂不可用，请重试。", defaults)
+        end
 
       _other ->
         Logger.warning("monitor snapshot resource returned an invalid result", resource: resource)
@@ -151,9 +142,6 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.MonitorSnapshot do
     attrs
     |> Map.put(:resource_states, %{resource => %{status: status, message: message}})
   end
-
-  defp monitor_call([], no_options, _with_options), do: no_options.()
-  defp monitor_call(options, _no_options, with_options), do: with_options.(options)
 
   defp safe_error_reason(reason) when is_atom(reason), do: reason
   defp safe_error_reason(_reason), do: :unexpected

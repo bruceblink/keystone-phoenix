@@ -37,10 +37,8 @@ defmodule KeystonePhoenixWeb.Live.LoginPanelNavigation do
 
   def show_panel(_params, socket), do: {:noreply, socket}
 
-  defp open_panel(socket, "monitor") do
-    page_nums = Map.put(socket.assigns.page_nums, "online-users", 1)
-    restore_panel(assign(socket, page_nums: page_nums), "monitor")
-  end
+  defp open_panel(socket, "monitor"),
+    do: {:noreply, MonitorSupport.assign_monitor(socket, nil, 1)}
 
   defp open_panel(socket, panel) when panel in ["login-logs", "operation-logs", "notices"],
     do: SystemEvents.handle_event("refresh-#{panel}", %{}, socket)
