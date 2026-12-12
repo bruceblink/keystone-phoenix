@@ -136,10 +136,9 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   end
 
   defp authorize_role_members(socket, role_id) do
-    with :ok <-
-           Role.Authorization.authorize_read(Support.authorization_options(socket), "role:read"),
-         {:ok, _role} <- Role.get_role(role_id) do
-      :ok
+    case Role.get_role(role_id, Support.authorization_options(socket)) do
+      {:ok, _role} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 
