@@ -77,23 +77,25 @@ defmodule KeystonePhoenixWeb.Live.MonitorAuthorizationReadFailureTest do
     {actor, _role} = create_scoped_user()
     socket = cached_socket(actor)
 
-    failed = MonitorSupport.apply_monitor_snapshot(socket, %{
-      resource_states: %{online_users: %{status: :unavailable, message: "读取失败"}}
-    })
+    failed =
+      MonitorSupport.apply_monitor_snapshot(socket, %{
+        resource_states: %{online_users: %{status: :unavailable, message: "读取失败"}}
+      })
 
     assert failed.assigns.monitor_resource_states.online_users.status == :stale
     assert failed.assigns.online_user_rows == socket.assigns.online_user_rows
     assert failed.assigns.page_nums == socket.assigns.page_nums
 
-    denied = MonitorSupport.apply_monitor_snapshot(failed, %{
-      resource_states: %{
-        online_users: %{
-          status: :unavailable,
-          reason: :authorization_unavailable,
-          message: "授权暂不可用"
+    denied =
+      MonitorSupport.apply_monitor_snapshot(failed, %{
+        resource_states: %{
+          online_users: %{
+            status: :unavailable,
+            reason: :authorization_unavailable,
+            message: "授权暂不可用"
+          }
         }
-      }
-    })
+      })
 
     assert denied.assigns.online_user_rows == []
     assert denied.assigns.online_user_total == 0
@@ -130,7 +132,11 @@ defmodule KeystonePhoenixWeb.Live.MonitorAuthorizationReadFailureTest do
   end
 
   defp options(actor, scope, permissions) do
-    [authorization: %{principal: %{user_id: actor.user_id, data_scope: scope, permissions: permissions}}]
+    [
+      authorization: %{
+        principal: %{user_id: actor.user_id, data_scope: scope, permissions: permissions}
+      }
+    ]
   end
 
   defp cached_socket(actor) do
