@@ -33,12 +33,13 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs do
         {:error, reason} -> Support.read_error_feedback(reason, "任务执行结果暂不可读取")
       end
 
-    socket =
+    {socket, refresh_detail?} =
       socket
       |> assign(job_feedback: feedback)
       |> refresh_jobs()
-      |> refresh_selected_job(job_id)
 
+    # 本次读取已经明确拒绝时，不再用第二次日志读取覆盖拒绝状态。
+    socket = if refresh_detail?, do: refresh_selected_job(socket, job_id), else: socket
     {:noreply, socket}
   end
 
@@ -57,10 +58,13 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AsyncJobs do
 
     case AdminReadSupport.jobs_page(socket, params) do
       {:ok, result} ->
-        assign(socket, job_rows: result.rows, job_total: result.total)
+        {assign(socket, job_rows: result.rows, job_total: result.total), true}
 
       {:error, reason} ->
-        ReadFailure.handle(socket, :job_rows, :job_feedback, reason, "任务列表读取失败，请重试")
+        socket =
+          ReadFailure.handle(socket, :job_rows, :job_feedback, reason, "任务列表读取失败，请重试")
+
+        {socket, not ReadFailure.authorization_failure?(reason)}
     end
   end
 

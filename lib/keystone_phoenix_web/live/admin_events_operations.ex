@@ -37,8 +37,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
            |> push_jobs_path(nil)}
 
         {:error, reason} ->
-          {:noreply,
-           ReadFailure.handle(socket, :job_rows, :job_feedback, reason, "任务列表刷新失败，请重试")}
+          {:noreply, ReadFailure.handle(socket, :job_rows, :job_feedback, reason, "任务列表刷新失败，请重试")}
       end
     else
       {:noreply, socket}
@@ -173,7 +172,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
               _other -> "找不到指定任务"
             end
 
-          {:noreply, OperationsSelection.read_failure(socket, job_id, :job_feedback, reason, message)}
+          {:noreply,
+           OperationsSelection.read_failure(socket, job_id, :job_feedback, reason, message)}
       end
     else
       {:noreply, socket}
@@ -296,8 +296,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
            |> push_jobs_path(socket.assigns.selected_job_id)}
 
         {:error, reason} ->
-          {:noreply,
-           job_log_read_failure(socket, job_id, reason, "刷新")}
+          {:noreply, job_log_read_failure(socket, job_id, reason, "刷新")}
       end
     else
       {:noreply, socket}
@@ -374,7 +373,21 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
              socket.assigns[:job_log_loaded_page] != log_page do
           select_job(socket, job_id, false, log_page)
         else
-          {:noreply, socket}
+          # 即使缓存页码一致，深链接恢复也必须核对当前任务范围。
+          case ReadSupport.job_detail(socket, job_id) do
+            {:ok, job} ->
+              {:noreply, assign(socket, selected_job: Job.job_to_map(job))}
+
+            {:error, reason} ->
+              {:noreply,
+               OperationsSelection.read_failure(
+                 socket,
+                 job_id,
+                 :job_log_feedback,
+                 reason,
+                 "无法读取所选任务或执行日志，请重试"
+               )}
+          end
         end
 
       _ ->
@@ -433,6 +446,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
             if push? and not ReadFailure.authorization_failure?(reason),
               do: push_jobs_path(socket, job_id),
               else: socket
+
           {:noreply, socket}
       end
     else
@@ -561,7 +575,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
 
   defp read_job_with_logs(socket, job_id, page) do
     with {:ok, job} <- ReadSupport.job_detail(socket, job_id),
-         {:ok, logs} <- ReadSupport.job_logs_page(socket, job_log_page_params(socket, job_id, page)) do
+         {:ok, logs} <-
+           ReadSupport.job_logs_page(socket, job_log_page_params(socket, job_id, page)) do
       {:ok, job, logs}
     end
   end
