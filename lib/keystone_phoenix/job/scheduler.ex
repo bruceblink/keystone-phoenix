@@ -17,7 +17,7 @@ defmodule KeystonePhoenix.Job.Scheduler do
   alias KeystonePhoenix.Params
 
   @default_tick_interval_ms 1_000
-  @default_empty_interval_ms 180_000
+  @default_empty_interval_ms 600_000
 
   @doc "Starts the singleton scheduled-job poller."
   def start_link(opts \\ []) do
