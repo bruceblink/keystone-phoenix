@@ -116,10 +116,18 @@ defmodule KeystonePhoenixWeb.Live.AdminListReadFailureTest do
     assert rejected.assigns.role_permissions_form["loaded"] == false
     assert Feedback.code(rejected.assigns.role_directory_feedback) == "permission_denied"
 
-    restored =
-      rejected
-      |> Phoenix.Component.assign(permissions: ["role:read"])
-      |> OrganizationRolePagination.refresh(1)
+    authorized = Phoenix.Component.assign(rejected, permissions: ["role:read"])
+
+    # A successful incidental directory read during a user write is not an explicit retry.
+    assert {:ok, rows} = AdminReadSupport.roles(authorized)
+    assert Enum.any?(rows, &(&1["roleId"] == role.role_id))
+
+    preserved = AccountReload.after_user_write(authorized, "刷新成功")
+    assert preserved.assigns.role_rows == []
+    assert preserved.assigns.role_page_rows == []
+    assert preserved.assigns.role_directory_feedback == rejected.assigns.role_directory_feedback
+
+    restored = OrganizationRolePagination.refresh(preserved, 1)
 
     assert restored.assigns.role_directory_feedback == nil
     assert restored.assigns.role_feedback == nil
