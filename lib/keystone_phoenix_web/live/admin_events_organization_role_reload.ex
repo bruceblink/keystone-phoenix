@@ -5,7 +5,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleReload do
 
   alias KeystonePhoenixWeb.Live.AdminEvents.OrganizationRolePagination
   alias KeystonePhoenixWeb.Live.AdminReadSupport
-  alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
 
   @doc "先更新完整角色目录，再回到第一页刷新角色列表。"
   def after_success(socket, success, message, extra \\ []) do
@@ -18,9 +18,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleReload do
         |> OrganizationRolePagination.refresh(1, success)
 
       {:error, reason} ->
-        feedback = Support.read_error_feedback(reason, message)
-
-        assign(socket, role_feedback: feedback, role_directory_feedback: feedback)
+        socket = ReadFailure.handle(socket, :role_rows, :role_feedback, reason, message)
+        assign(socket, role_directory_feedback: socket.assigns.role_feedback)
     end
   end
 end

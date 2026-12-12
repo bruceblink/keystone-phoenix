@@ -18,6 +18,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
   alias KeystonePhoenixWeb.Live.AdminPages.AccountReload
   alias KeystonePhoenixWeb.Live.AdminEvents.AccountsPagination
   alias KeystonePhoenixWeb.Live.AdminPages.FilterNavigation
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.UserController
 
   def handle_event("filter-users", params, socket) do
@@ -44,10 +45,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Accounts do
 
         {:error, reason} ->
           {:noreply,
-           assign(socket,
+           ReadFailure.handle(
+             socket,
+             :user_rows,
+             :user_feedback,
+             reason,
+             "用户列表查询失败，请重试",
              user_query: filters["username"],
-             user_display_name_query: filters["displayName"],
-             user_feedback: Support.read_error_feedback(reason, "用户列表查询失败，请重试")
+             user_display_name_query: filters["displayName"]
            )}
       end
     else
