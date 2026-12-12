@@ -4,7 +4,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationDeepLinks do
   import Phoenix.Component, only: [assign: 2]
 
   alias KeystonePhoenixWeb.Live.AdminReadSupport
-  alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
 
   @doc "重新读取完整菜单树；失败时清空旧数据并显示安全错误。"
   def restore_menus_from_deep_link(socket) do
@@ -14,10 +14,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationDeepLinks do
 
       {:error, reason} ->
         {:noreply,
-         assign(socket,
-           menu_rows: [],
-           menu_feedback: Support.read_error_feedback(reason, "菜单列表读取失败，请重试")
-         )}
+         socket
+         |> ReadFailure.handle(:menu_rows, :menu_feedback, reason, "菜单列表读取失败，请重试")
+         |> assign(menu_rows: [])}
     end
   end
 
@@ -29,10 +28,9 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationDeepLinks do
 
       {:error, reason} ->
         {:noreply,
-         assign(socket,
-           dept_rows: [],
-           dept_feedback: Support.read_error_feedback(reason, "部门列表读取失败，请重试")
-         )}
+         socket
+         |> ReadFailure.handle(:dept_rows, :dept_feedback, reason, "部门列表读取失败，请重试")
+         |> assign(dept_rows: [])}
     end
   end
 end

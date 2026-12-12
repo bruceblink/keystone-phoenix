@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AccountsPagination do
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
   alias KeystonePhoenixWeb.Live.AdminPages.FilterNavigation
   alias KeystonePhoenixWeb.Live.AdminPages.Pagination
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
 
   @doc "读取用户当前页，保留筛选条件并清空跨页选择。"
   def paginate(params, socket) do
@@ -28,14 +29,14 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AccountsPagination do
     else
       {:error, reason} ->
         {:noreply,
-         assign(socket, user_feedback: Support.read_error_feedback(reason, "用户列表翻页失败，请重试"))}
+         ReadFailure.handle(socket, :user_rows, :user_feedback, reason, "用户列表翻页失败，请重试")}
 
       _ ->
         {:noreply, socket}
     end
   end
 
-  @doc "按当前页重新读取用户，失败时保留旧列表并显示业务错误。"
+  @doc "按当前页重新读取用户；授权失败清空缓存，其他读取失败保留旧页。"
   def assign_reloaded(socket, extra) do
     requested_page = current_page(socket)
 
@@ -61,7 +62,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.AccountsPagination do
         end
 
       {:error, reason} ->
-        assign(socket, user_feedback: Support.read_error_feedback(reason, "用户列表刷新失败，请重试"))
+        ReadFailure.handle(socket, :user_rows, :user_feedback, reason, "用户列表刷新失败，请重试")
     end
   end
 

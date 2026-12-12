@@ -4,7 +4,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationPosts do
   import Phoenix.Component, only: [assign: 2]
 
   alias KeystonePhoenixWeb.Live.AdminReadSupport
-  alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
 
   @doc "按当前筛选条件读取指定岗位页，并在写入后保留列表状态。"
   def refresh(socket, page, success_message \\ nil, extra \\ []) do
@@ -28,22 +28,22 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationPosts do
         )
 
       {:error, reason} ->
-        assign(
-          socket,
-          Keyword.merge(
-            extra,
-            post_feedback:
-              Support.read_error_feedback(
-                reason,
-                failure_message(success_message)
-              )
-          )
-        )
+        message =
+          if ReadFailure.authorization_failure?(reason),
+            do: denied_message(success_message),
+            else: failure_message(success_message)
+
+        ReadFailure.handle(socket, :post_rows, :post_feedback, reason, message, extra)
     end
   end
 
   def after_success(socket, success_message, extra \\ []),
     do: refresh(socket, 1, success_message, extra)
+
+  defp denied_message(nil), do: "岗位列表读取授权失败，已清空旧列表。"
+
+  defp denied_message(success_message),
+    do: "#{success_message}，但列表读取授权失败；已清空旧列表。"
 
   defp failure_message(nil),
     do: "岗位列表刷新失败，当前保留旧列表。请点击“刷新岗位”重试。"

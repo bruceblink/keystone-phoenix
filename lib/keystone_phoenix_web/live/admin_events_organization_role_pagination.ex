@@ -4,10 +4,42 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRolePagination do
   import Phoenix.Component, only: [assign: 2]
 
   alias KeystonePhoenixWeb.Live.AdminReadSupport
-  alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
+  alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
 
   @doc "按当前筛选条件读取角色当前页，并写入总数量。"
   def refresh(socket, page, success \\ nil) do
+    with {:ok, socket} <- refresh_directory(socket) do
+      refresh_page(socket, page, success)
+    else
+      {:error, socket} -> socket
+    end
+  end
+
+  # A rejected directory must be reloaded before cached-row selection can recover.
+  defp refresh_directory(socket) do
+    if is_nil(socket.assigns[:role_directory_feedback]) do
+      {:ok, socket}
+    else
+      case AdminReadSupport.roles(socket) do
+        {:ok, rows} ->
+          {:ok, assign(socket, role_rows: rows, role_directory_feedback: nil)}
+
+        {:error, reason} ->
+          socket =
+            ReadFailure.handle(
+              socket,
+              :role_rows,
+              :role_feedback,
+              reason,
+              "角色目录读取失败，请重试"
+            )
+
+          {:error, assign(socket, role_directory_feedback: socket.assigns.role_feedback)}
+      end
+    end
+  end
+
+  defp refresh_page(socket, page, success) do
     filter = Map.get(socket.assigns, :role_filter, %{"keyword" => "", "status" => "all"})
 
     params =
@@ -26,7 +58,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRolePagination do
         )
 
       {:error, reason} ->
-        assign(socket, role_feedback: Support.read_error_feedback(reason, "角色列表刷新失败，请重试"))
+        ReadFailure.handle(socket, :role_page_rows, :role_feedback, reason, "角色列表刷新失败，请重试")
     end
   end
 end
