@@ -27,9 +27,9 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
   }
 
   # 先显示监控页，再在一个后台任务中读取快照。刷新只保留最新一次请求。
-  def assign_monitor(socket, feedback \\ nil) do
+  def assign_monitor(socket, feedback \\ nil, requested_page \\ nil) do
     permissions = socket.assigns.permissions
-    page = socket.assigns.page_nums["online-users"]
+    page = requested_page || socket.assigns.page_nums["online-users"]
     size = socket.assigns.page_sizes["online-users"]
     options = AdminSupport.authorization_options(socket)
     request = :atomics.new(1, [])
@@ -62,7 +62,12 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
   def cancel_load(socket), do: socket
 
   # 后台读取期间会话可能失效。回送快照前沿用 LiveView 的会话校验。
-  def handle_snapshot(request, {:ok, snapshot}, %{private: %{monitor_request: request}} = socket) do
+  def handle_snapshot(
+        request,
+        {:ok, %{resource_states: _states} = snapshot},
+        %{private: %{monitor_request: request}, assigns: %{active_panel: "monitor"}} = socket
+      )
+      when is_reference(request) do
     socket = put_private(socket, :monitor_request, nil)
 
     case Authentication.guard_info(:monitor_snapshot, socket) do
@@ -74,7 +79,12 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
     end
   end
 
-  def handle_snapshot(request, {:exit, _reason}, %{private: %{monitor_request: request}} = socket) do
+  def handle_snapshot(
+        request,
+        {:exit, _reason},
+        %{private: %{monitor_request: request}, assigns: %{active_panel: "monitor"}} = socket
+      )
+      when is_reference(request) do
     Logger.warning("monitor snapshot task exited before completion")
 
     {:noreply,
@@ -128,11 +138,17 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
       %{status: :available} ->
         socket
         |> assign_resource_fields(resource, snapshot)
+        |> commit_resource_page(resource, snapshot)
         |> put_resource_state(resource, state)
 
       %{status: :forbidden} ->
         socket
-        |> assign_defaults(resource)
+        |> invalidate_resource(resource)
+        |> put_resource_state(resource, state)
+
+      %{status: :unavailable, reason: :authorization_unavailable} ->
+        socket
+        |> invalidate_resource(resource)
         |> put_resource_state(resource, state)
 
       %{status: :unavailable} ->
@@ -156,6 +172,26 @@ defmodule KeystonePhoenixWeb.Live.MonitorSupport do
   end
 
   def access?(socket), do: AdminSupport.panel_allowed?(socket, "monitor")
+
+  # 已打开的页面必须能处理撤权后的刷新；该条件不授予导航访问权限。
+  def refresh_allowed?(socket) do
+    access?(socket) or
+      (socket.assigns[:active_panel] == "monitor" and is_map(socket.assigns[:current_user]))
+  end
+
+  defp commit_resource_page(socket, :online_users, %{online_users_page: page}) do
+    pages = Map.put(socket.assigns[:page_nums] || %{}, "online-users", page)
+    assign(socket, page_nums: pages)
+  end
+
+  defp commit_resource_page(socket, _resource, _snapshot), do: socket
+
+  defp invalidate_resource(socket, :online_users) do
+    pages = Map.put(socket.assigns[:page_nums] || %{}, "online-users", 1)
+    socket |> assign_defaults(:online_users) |> assign(page_nums: pages)
+  end
+
+  defp invalidate_resource(socket, resource), do: assign_defaults(socket, resource)
 
   defp assign_resource_fields(socket, resource, snapshot) do
     Enum.reduce(Map.fetch!(@resource_fields, resource), socket, fn {source, target}, current ->

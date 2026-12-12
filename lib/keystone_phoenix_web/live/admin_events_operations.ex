@@ -13,6 +13,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
   alias KeystonePhoenixWeb.Live.AdminReadSupport, as: ReadSupport
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
   alias KeystonePhoenixWeb.Live.OperationAudit
+  alias KeystonePhoenixWeb.Live.MonitorSupport
 
   def handle_event("refresh-jobs", _params, socket) do
     if Support.authenticated_socket?(socket) do
@@ -304,9 +305,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
   end
 
   def handle_event("refresh-monitor", _params, socket) do
-    if Support.monitor_access?(socket) do
-      socket = assign(socket, page_nums: Map.put(socket.assigns.page_nums, "online-users", 1))
-      {:noreply, Support.assign_monitor(socket)}
+    if MonitorSupport.refresh_allowed?(socket) do
+      {:noreply, Support.assign_monitor(socket, nil, 1)}
     else
       {:noreply, socket}
     end
@@ -354,8 +354,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.Operations do
             Feedback.error(:service_unavailable, "会话服务暂不可用")
         end
 
-      socket = assign(socket, page_nums: Map.put(socket.assigns.page_nums, "online-users", 1))
-      {:noreply, Support.assign_monitor(socket, feedback)}
+      {:noreply, Support.assign_monitor(socket, feedback, 1)}
     else
       {:noreply, socket}
     end
