@@ -85,7 +85,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
     assert {:error, :permission_denied} = AdminSupport.load_api_keys_for_socket_result(socket)
   end
 
-  test "account role reload preserves old rows on a read failure" do
+  test "account role reload clears old rows when read permission is denied" do
     socket = %Phoenix.LiveView.Socket{
       assigns: %{
         __changed__: %{},
@@ -96,8 +96,14 @@ defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
     }
 
     result = AccountReload.after_user_write(socket, "角色列表已刷新")
-    assert result.assigns.role_rows == [%{"roleId" => "existing"}]
+    assert result.assigns.role_rows == []
+    assert result.assigns.role_page_rows == []
+    assert result.assigns.role_total == 0
+    assert result.assigns.page_nums["roles"] == 1
+    assert result.assigns.page_nums["role-users-allocated"] == 1
+    assert result.assigns.page_nums["role-users-unallocated"] == 1
     assert Feedback.code(result.assigns.role_feedback) == "permission_denied"
+    assert Feedback.code(result.assigns.role_directory_feedback) == "permission_denied"
   end
 
   test "preserves config read failures for LiveView feedback" do
