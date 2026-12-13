@@ -9,8 +9,8 @@ Keystone Phoenix 是 Keystone 的后端实现，提供统一的 REST API、内�
 ## 版本与开发状态
 
 - **最新稳定版本：** [v1.1.6](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.6)，2026-12-13 发布。该版本包含已验收的 S0、S1.1、S1.2，以及 S1.3 的管理员删除保护首个切片。
-- **当前主线：** 正在推进 v1.1.7 目标。管理员删除与账号停用的事务一致性修复已合并并通过主线复验；角色撤销保护和角色关联查询故障处理尚待完成。
-- **开发验收：** [主线 CI 49062846793](https://github.com/bruceblink/keystone-phoenix/actions/runs/49062846793) 通过 603 项默认测试和 216 项集成测试，默认测试覆盖率 64.56%，Fly.io 部署成功。
+- **当前主线：** 正在推进 v1.1.7 目标。系统管理员保护、会话存储和目标范围故障分类、用户/部门/角色分配领域授权已合并；S1.3、S1.4 尚未整体关闭，后续继续收敛列表、权限快照、其他授权入口及实际事务中途故障。
+- **开发验收：** [PR #43 CI 49101032382](https://github.com/bruceblink/keystone-phoenix/actions/runs/49101032382) 通过 633 项默认测试和 220 项集成测试，默认覆盖率 65.00%；已合并。[前序主线 CI 49098469975](https://github.com/bruceblink/keystone-phoenix/actions/runs/49098469975) 重跑测试和 Fly.io 部署成功；[当前主线 CI 49101769037](https://github.com/bruceblink/keystone-phoenix/actions/runs/49101769037) 以实际结果为准。
 - **发行边界：** 应用源码版本见 [mix.exs](mix.exs)，实际稳定版本以 GitHub Release 和对应镜像摘要为准。主线新增修复不属于已经发布的 v1.1.6。
 
 详细证据见 [v1.1.6 发行说明](docs/14-release-v1.1.6.md) 和 [开发计划](docs/01-development-plan.md)。发行已完成与独立签名复验是不同的验收状态。
@@ -137,7 +137,7 @@ v1.1.6 的正式镜像为 `ghcr.io/bruceblink/keystone-phoenix:1.1.6`。生产�
 docker pull ghcr.io/bruceblink/keystone-phoenix:1.1.6
 ~~~
 
-当前主线测试成功后自动部署到 [Fly.io 管理入口](https://dash.likanug.top)。Fly.io 使用远程构建器并在启动前执行迁移；主线构建与 GHCR 正式镜像是独立交付链路，不能假设两者是同一二进制。
+CI 按相关输入路径触发完整测试；纯文档变更不触发。main 中仅测试或已知非部署输入的变更通过完整测试后不重复部署，运行时或部署配置变化仍自动部署到 [Fly.io 管理入口](https://dash.likanug.top)。Fly.io 使用远程构建器并在启动前执行迁移；主线构建与 GHCR 正式镜像是独立交付链路，不能假设两者是同一二进制。
 
 Fly.io 例行探针仅检查 ETS 和文件目录，完整数据库就绪检查由 `/api/v1/health/ready` 提供。生产密钥、数据库连接和上传目录的配置详见部署手册；公网 OIDC、真实硬件 Passkey、生产代理链和多节点恢复仍需在目标环境验收。
 

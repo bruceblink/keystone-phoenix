@@ -2,7 +2,8 @@
 
 ## 尚未发行（Unreleased，目标 v1.1.7）
 
-- S1.4 第六个切片：用户、部门和角色分配领域授权保留明确拒绝与授权不可用的区别，用户/部门 HTTP 错误映射和 LiveView 通用写入反馈保留稳定错误码；专项验收通过，精确提交完整 CI 待验收。
+- CI 优化：PR/main 触发路径白名单、稳定版本 Tag 精确匹配、仅 PR 可取消旧运行、按实际 Git 树决定 main 是否需要 Fly.io 部署，复用已严格编译结果并移除部署的完整历史获取与冗余版本输出。保留完整测试、安全、覆盖率及正式发布门禁；待完整复验。
+- S1.4 第六个切片：用户、部门和角色分配领域授权保留明确拒绝与授权不可用的区别，用户/部门 HTTP 错误映射和 LiveView 通用写入反馈保留稳定错误码；[PR #43](https://github.com/bruceblink/keystone-phoenix/pull/43) 已通过完整 CI 并合并。
 - S1.4 第五个切片：共享目标数据范围决策区分正常拒绝与查询不可用；HTTP 守卫传播结构化错误，布尔兼容接口仍默认拒绝。正常读取与目标、角色、部门树连接故障专项通过；[PR #42](https://github.com/bruceblink/keystone-phoenix/pull/42) 已通过完整 CI 并合并。
 - S1.4 第四个切片：会话存储核验区分失效和不可用，Bearer 与 MFA 会话上下文保留 authorization_unavailable；LiveView 在会话存储故障时清理当前连接的敏感状态，不主动撤销共享服务端会话。[PR #41](https://github.com/bruceblink/keystone-phoenix/pull/41) 已通过完整 CI 并合并。
 - S1.4 第三个切片：共享 HTTP 认证守卫保留允许、拒绝和授权不可用决策；权限任选其一仍保留既有并集语义，确定授权不可用时返回 503。纯认证入口不增加角色查询依赖；[PR #40](https://github.com/bruceblink/keystone-phoenix/pull/40) 已通过完整 CI 并合并。
