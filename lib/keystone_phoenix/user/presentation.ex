@@ -17,8 +17,17 @@ defmodule KeystonePhoenix.User.Presentation do
   }
 
   @doc "批量加载用户关联名称，并返回前端用户字段。"
-  def user_maps(users, actor \\ nil) when is_list(users) do
-    names = relation_names(users, actor)
+  def user_maps(users, actor \\ nil) when is_list(users),
+    do: maps(users, &User.list_users_by_ids(&1, actor))
+
+  @doc "Preserves authorization errors in the audit-actor projection of scoped lists."
+  def user_maps_scoped(users, nil) when is_list(users), do: user_maps(users)
+
+  def user_maps_scoped(users, actor) when is_list(users),
+    do: maps(users, &User.list_users_by_ids_scoped(&1, actor))
+
+  defp maps(users, fetch_users) do
+    names = relation_names(users, fetch_users)
     Enum.map(users, &user_to_map(&1, names))
   end
 
@@ -68,7 +77,7 @@ defmodule KeystonePhoenix.User.Presentation do
     }
   end
 
-  defp relation_names(users, actor) do
+  defp relation_names(users, fetch_users) do
     role_ids = all_role_ids(users)
 
     %{
@@ -97,7 +106,7 @@ defmodule KeystonePhoenix.User.Presentation do
       users:
         (relation_ids(users, :creator_id) ++ relation_ids(users, :updater_id))
         |> Enum.uniq()
-        |> User.list_users_by_ids(actor)
+        |> fetch_users.()
         |> names_by_id(:user_id, :username)
     }
   end

@@ -2,6 +2,9 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   @moduledoc "LiveView 读取结果辅助模块，保留查询失败以便页面显示重试反馈。"
 
   alias KeystonePhoenix.Excel
+  alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Principal
+  alias KeystonePhoenix.Identity
   alias KeystonePhoenix.Auth.ApiKey
   alias KeystonePhoenix.Config
   alias KeystonePhoenix.Job
@@ -16,20 +19,20 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   def users(socket, params \\ %{}) do
-    if Support.permission_socket?(socket, "user:read") do
-      load_authorized(fn page -> User.list_users(page, socket.assigns.current_user) end, params)
-    else
-      {:error, :permission_denied}
-    end
+    load_authorized(
+      fn page ->
+        with {:ok, actor} <- list_actor(socket, "user:read"),
+             do: User.list_users(page, actor)
+      end,
+      params
+    )
   end
 
   @doc "读取当前用户页，并保留服务端总数和授权错误。"
   def users_page(socket, params \\ %{}) do
-    if Support.permission_socket?(socket, "user:read") do
-      result = User.list_users(params, socket.assigns.current_user)
+    with {:ok, actor} <- list_actor(socket, "user:read"),
+         %{} = result <- User.list_users(params, actor) do
       {:ok, Map.merge(%{page: page_number(params), size: page_size(params)}, result)}
-    else
-      {:error, :permission_denied}
     end
   rescue
     _error -> {:error, :service_unavailable}
@@ -81,17 +84,8 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
 
   @doc "读取组织、角色和菜单数据，并保留刷新失败结果。"
   def departments(socket) do
-    if Support.permission_socket?(socket, "department:read") do
-      actor =
-        Map.put(
-          socket.assigns.current_user,
-          :permissions,
-          List.wrap(socket.assigns[:permissions])
-        )
-
+    with {:ok, actor} <- list_actor(socket, "department:read") do
       OrganizationData.load_depts_result(actor)
-    else
-      {:error, :permission_denied}
     end
   end
 
@@ -109,9 +103,11 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
     with :ok <- authorize_role_members(socket, role_id) do
       params = %{"pageNum" => 1, "pageSize" => page_size}
       actor = socket.assigns.current_user
-      allocated = Role.list_allocated_users(role_id, params, actor)
-      unallocated = Role.list_unallocated_users(role_id, params, actor)
-      {:ok, %{allocated: allocated, unallocated: unallocated}}
+
+      with %{} = allocated <- Role.list_allocated_users(role_id, params, actor),
+           %{} = unallocated <- Role.list_unallocated_users(role_id, params, actor) do
+        {:ok, %{allocated: allocated, unallocated: unallocated}}
+      end
     end
   rescue
     _error -> {:error, :service_unavailable}
@@ -127,19 +123,44 @@ defmodule KeystonePhoenixWeb.Live.AdminReadSupport do
           do: &Role.list_allocated_users/3,
           else: &Role.list_unallocated_users/3
 
-      result = fetch.(role_id, %{"pageNum" => page, "pageSize" => page_size}, actor)
-      last_page = max(div(result.total + page_size - 1, page_size), 1)
-      actual_page = min(page, last_page)
+      with %{} = result <- fetch.(role_id, %{"pageNum" => page, "pageSize" => page_size}, actor) do
+        last_page = max(div(result.total + page_size - 1, page_size), 1)
+        actual_page = min(page, last_page)
 
-      result =
-        if actual_page == page,
-          do: result,
-          else: fetch.(role_id, %{"pageNum" => actual_page, "pageSize" => page_size}, actor)
+        result =
+          if actual_page == page,
+            do: result,
+            else: fetch.(role_id, %{"pageNum" => actual_page, "pageSize" => page_size}, actor)
 
-      {:ok, actual_page, result}
+        with %{} = result <- result, do: {:ok, actual_page, result}
+      end
     end
   rescue
     _error -> {:error, :service_unavailable}
+  end
+
+  defp list_actor(socket, permission) do
+    case socket.assigns[:current_user] do
+      user when is_map(user) ->
+        actor =
+          Principal.from_user(
+            Map.put(user, :permissions, List.wrap(socket.assigns[:permissions]))
+          )
+
+        cond do
+          not Principal.roles_available?(actor) ->
+            {:error, :authorization_unavailable}
+
+          not Identity.canonical?(Principal.scope_subject_id(actor)) ->
+            {:error, :permission_denied}
+
+          true ->
+            with :ok <- Authz.authorize(actor, permission), do: {:ok, actor}
+        end
+
+      _ ->
+        {:error, :permission_denied}
+    end
   end
 
   defp authorize_role_members(socket, role_id) do

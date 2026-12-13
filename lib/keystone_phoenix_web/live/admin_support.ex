@@ -148,7 +148,7 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
 
   def load_users_for_user(user, params) when is_map(user) and is_map(params) do
     if Identity.canonical?(Principal.scope_subject_id(user)) and Authz.allowed?(user, "user:read"),
-      do: load_all(fn page -> User.list_users(page, user) end, params),
+      do: load_user_rows(user, params),
       else: []
   end
 
@@ -283,7 +283,13 @@ defmodule KeystonePhoenixWeb.Live.AdminSupport do
     do: AdminReadSupport.logs(socket, filters)
 
   defp empty_dictionary, do: %{types: [], selected: "", data: []}
-  defp load_all(fetcher, params), do: Excel.all_rows(fetcher, params)
+
+  defp load_user_rows(user, params) do
+    case Excel.all_rows_result(&User.list_users(&1, user), params) do
+      {:ok, rows} -> rows
+      {:error, _reason} -> []
+    end
+  end
 
   defp load_authorized(fetcher, options, params \\ %{}) do
     if valid_authorization_options?(options) do

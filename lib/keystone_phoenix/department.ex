@@ -5,6 +5,7 @@ defmodule KeystonePhoenix.Department do
 
   alias KeystonePhoenix.Audit
   alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.QueryScope
   alias KeystonePhoenix.Department.Authorization
   alias KeystonePhoenix.Department.SysDept
   alias KeystonePhoenix.Params
@@ -30,18 +31,21 @@ defmodule KeystonePhoenix.Department do
   ]
 
   def list_depts(params \\ %{}, actor \\ nil) do
-    from(d in SysDept,
-      where: d.deleted == false,
-      order_by: [asc: d.parent_id, asc: d.order_num, asc: d.dept_id]
-    )
-    |> filter_status(params["status"] || params[:status])
-    |> scope_query(actor)
-    |> Repo.all()
-    |> Enum.map(&dept_to_map/1)
+    query =
+      from(d in SysDept,
+        where: d.deleted == false,
+        order_by: [asc: d.parent_id, asc: d.order_num, asc: d.dept_id]
+      )
+      |> filter_status(params["status"] || params[:status])
+
+    if is_nil(actor),
+      do: dept_rows(query),
+      else: QueryScope.read(fn -> query |> QueryScope.departments(actor) |> dept_rows() end)
   end
 
   def list_dropdown(actor \\ nil) do
-    Tree.nest(list_depts(%{}, actor), "parentId", "deptId", nil)
+    with rows when is_list(rows) <- list_depts(%{}, actor),
+         do: Tree.nest(rows, "parentId", "deptId", nil)
   end
 
   def get_dept(id) do
@@ -218,8 +222,7 @@ defmodule KeystonePhoenix.Department do
 
   defp generated_code(prefix, id), do: prefix <> "-" <> String.replace(to_string(id), "-", "")
 
-  defp scope_query(query, nil), do: query
-  defp scope_query(query, actor), do: Authz.scope_departments(query, actor)
+  defp dept_rows(query), do: query |> Repo.all() |> Enum.map(&dept_to_map/1)
 
   defp positive_parent_id(nil), do: {:ok, nil}
   defp positive_parent_id(""), do: {:ok, nil}

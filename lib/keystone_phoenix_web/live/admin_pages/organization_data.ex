@@ -23,18 +23,21 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.OrganizationData do
 
   @doc "读取当前主体有权限且在数据范围内的部门列表。"
   def load_depts_result(actor) when is_map(actor) do
+    subject = Principal.from_user(actor)
+
     cond do
-      not Identity.canonical?(Principal.scope_subject_id(actor)) ->
+      not Principal.roles_available?(subject) ->
+        {:error, :authorization_unavailable}
+
+      not Identity.canonical?(Principal.scope_subject_id(subject)) ->
         {:error, :authorization_required}
 
-      not Authz.allowed?(actor, "department:read") ->
-        {:error, :permission_denied}
-
       true ->
-        rows = Department.list_depts(%{}, actor)
-
-        {:ok,
-         Enum.map(rows, fn dept -> Map.put(dept, "depth", dept_depth(dept["ancestors"])) end)}
+        with :ok <- Authz.authorize(subject, "department:read"),
+             rows when is_list(rows) <- Department.list_depts(%{}, subject) do
+          {:ok,
+           Enum.map(rows, fn dept -> Map.put(dept, "depth", dept_depth(dept["ancestors"])) end)}
+        end
     end
   rescue
     _error -> {:error, :service_unavailable}
