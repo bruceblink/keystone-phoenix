@@ -72,6 +72,16 @@ authentication_level
 
 资源适用规则固定如下：用户资源支持 `ALL`、`TENANT`、`SELF`、`DEPARTMENT`、`DEPARTMENT_AND_CHILDREN`、`CUSTOM`；部门资源支持 `ALL`、`TENANT`、`DEPARTMENT`、`DEPARTMENT_AND_CHILDREN`、`CUSTOM`；具有明确所有者或成员关系的资源支持 `ALL`、`OWNER`、`MEMBER`。当前系统为单租户部署，用户和部门资源中的 `TENANT` 等同当前租户的全部数据。没有租户、所有者或成员上下文的资源不得使用对应范围；未登记的范围名称和资源组合默认拒绝。
 
+### v1.1.6 实施边界（S1.2 已验收）
+
+本节上方为目标架构，不应被解释为 S1—S7 全部已实现。Phoenix 已完成 S0、S1.1 和 S1.2；已合并 S1.3 管理员删除保护切片。详细证据见 [开发计划](01-development-plan.md) 和 [v1.1.6 发行说明](14-release-v1.1.6.md)。
+
+- 角色变更意图只解析一次，授权与写入共享 intent。更新中的显式替换或清空需要 role:assign，缺省/null 保留，非法类型拒绝。管理员能力不替代动作权限和资源范围。
+- LiveView 读取使用当前认证主体、权限及范围；旧缓存只用于定位选择，不作为授权证明。明确拒绝和授权不可用清理对应缓存，普通读取故障保留既有重试机制。用户导出每页检查范围，范围外审计关联名称不暴露。
+- 本人资料：HTTP profile 继续遵循矩阵中的 SELF 资源规则；已认证 LiveView 人类会话的 self_profile 固定从服务端主体读取本人账号，无需管理角色，不接受目标参数，拒绝 API Key。现有本人写入与首次改密规则不变。
+- 系统 admin 角色删除保护检查首选字段与全部真实用户角色关联；混合批量删除在第一次写入及会话撤销前预检全部目标。尚未完成角色撤销保护和并发事务一致性。
+- S1.4 仍须完整区分关联空集与存储故障，S2 仍须统一权限版本、事务与锁序，S3 仍须统一 Principal 和敏感策略。不存在全部底层授权故障分类或多节点安全已经验收的结论。
+
 ### Phoenix 资源范围矩阵
 
 Phoenix 的 `RequireResourceScope` 是控制器入口的统一 PEP。它在 `Authenticate` 完成后执行；管理员能力只由 `permission:manage` 授予。用户和部门入口继续使用各自的查询范围过滤，不重复套用本矩阵。其余入口按下表执行，缺少主体、角色范围或关系时返回 `data_scope_denied`：

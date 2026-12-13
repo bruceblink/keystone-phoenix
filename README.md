@@ -6,23 +6,28 @@ Phoenix 以 [Keystone Admin Web](https://github.com/bruceblink/keystone-admin-we
 
 ## Toolchain
 
-- Elixir 1.20.x
-- Erlang/OTP 29.x
-- Phoenix 1.8.16
-- Ecto SQL 3.14.x
-- Postgrex 0.22.x
-- bcrypt_elixir 3.3.x
-- JOSE 1.11.x
-- Phoenix LiveView 1.2.x
-- Bandit 1.14.x
+- Elixir 1.20.x（CI：1.20.5）
+- Erlang/OTP 29.x（CI：29.1.2）
+- Phoenix 1.8.18
+- Ecto SQL 3.14.0
+- Postgrex（以 mix.lock 固定的 Git 提交为准）
+- bcrypt_elixir 3.3.2
+- JOSE 1.11.13
+- Phoenix LiveView 1.2.16
+- Bandit 1.15.0
 - PostgreSQL 18.x
 
 The dependency versions are locked in [`mix.lock`](mix.lock). `mix.exs` keeps
 the compatible minor version ranges so security and patch releases can be
 updated with the normal Mix workflow.
 
-Phoenix `v1.1.3` 为当前维护版本目标，正式镜像为 `ghcr.io/bruceblink/keystone-phoenix:1.1.3`，仅在发布工作流验收成功后可用。
-实际发布状态和镜像摘要以 [GitHub Releases](https://github.com/bruceblink/keystone-phoenix/releases) 为准，升级步骤见 [部署手册](docs/04-deployment-runbook.md)。
+## 版本与开发状态
+
+应用源码版本以 [mix.exs](mix.exs) 为唯一来源；稳定发行状态以 [最新 GitHub Release](https://github.com/bruceblink/keystone-phoenix/releases/latest) 及对应镜像摘要为准。源码版本更新或 main 自动部署不代表该版本已经正式发布。
+
+v1.1.6 是授权安全维护版本，包含 S0、S1.1、S1.2 的验收成果、S1.3 的管理员删除保护切片及已合并的数据库资源优化。安装前必须确认 [正式 Release](https://github.com/bruceblink/keystone-phoenix/releases) 存在，并核验签名和镜像摘要。版本功能、兼容性和验收记录见 [v1.1.6 发行说明](docs/14-release-v1.1.6.md)。
+
+开发状态与历史证据由 [S0—S7 开发计划](docs/01-development-plan.md) 管理；发布节奏、版本策略、不可变资产和失败处理见 [Release 发布规范](docs/release-policy.md)，升级步骤见 [部署手册](docs/04-deployment-runbook.md)。S1.3 仍在推进，S1.4—S7 不属于 v1.1.6 已完成范围。
 
 ## 管理界面与前端接入
 
@@ -57,7 +62,9 @@ MIX_ENV=prod mix release
 生产镜像由 GitHub Actions 发布工作流构建。准备 [部署手册](docs/04-deployment-runbook.md) 中的运行环境后，使用对应版本的镜像执行迁移并启动服务。
 
 ```bash
-image=ghcr.io/bruceblink/keystone-phoenix:1.1.3
+# 以下以 v1.1.6 为例；仅在对应正式 Release 已通过验收后使用。
+# 生产部署优先使用 Release Notes 中记录的不可变镜像摘要。
+image=ghcr.io/bruceblink/keystone-phoenix:1.1.6
 docker pull "$image"
 docker run --rm --env-file .env --entrypoint /app/bin/migrate "$image"
 docker run -d --name keystone-phoenix --env-file .env -p 4000:4000 \
@@ -66,7 +73,7 @@ docker run -d --name keystone-phoenix --env-file .env -p 4000:4000 \
 
 GitHub Actions 只为稳定语义版本标签发布
 `ghcr.io/bruceblink/keystone-phoenix`。镜像使用不带 `v` 的 `X.Y.Z` 标签，例如
-`1.1.3`。工作流校验标签和版本，构建候选镜像，生成 SBOM 和 provenance，按摘要验收，签名后发布正式镜像标签并创建 GitHub Release。BuildKit 层使用 GitHub Actions 缓存。
+`1.1.6`。工作流校验标签和版本，构建候选镜像，生成 SBOM 和 provenance，按摘要验收，签名后发布正式镜像标签并创建 GitHub Release。BuildKit 层使用 GitHub Actions 缓存。签名验证和不可变摘要复核是发布验收项，不能以 Tag 已创建代替发布成功。
 
 ## Fly.io 自动部署
 
@@ -94,7 +101,9 @@ Production enables PostgreSQL TLS by default. Set `DATABASE_SSL_ALLOW_INSECURE=t
 `POOL_IDLE_INTERVAL_MS` control the PostgreSQL connection pools. `AUTH_SESSION_CLEANUP_INTERVAL_MS` and
 `MONITOR_SNAPSHOT_INTERVAL_MS` control the OTP cleanup and monitoring workers.
 Scheduler polling and task concurrency can be adjusted with `JOB_SCHEDULER_INTERVAL_MS`,
-`JOB_TASK_MAX_CHILDREN`, and `JOB_EXECUTION_TIMEOUT_MS`.
+`JOB_SCHEDULER_EMPTY_INTERVAL_MS`, `JOB_TASK_MAX_CHILDREN`, and `JOB_EXECUTION_TIMEOUT_MS`.
+
+空任务结果最长缓存 600 秒，应用内成功启用任务会唤醒调度器。直接数据库写入或丢失通知可能延迟到下一次复查；不提供跨节点执行权或自动补跑保证。Fly 本地探针、空闲连接检测、会话/MFA/Passkey 清理及会话统计的资源优化边界见 [Neon 数据库成本优化](docs/13-neon-database-cost-optimization.md)。理论 SQL 次数下降不等于已测量的生产费用下降。
 
 Phoenix LiveView 是 Phoenix 的正式管理页面实现。admin-web 是页面结构、文案、交互和 `/api/v1` 行为的基准，LiveView 必须在 Phoenix 中重新实现这些页面。发布验收需要覆盖导航、登录、通知、查询条件、分页、加载、空数据、错误、重试、编辑、删除、批量操作、详情和响应式布局。
 
@@ -120,13 +129,9 @@ tables. `forgelab:read`, `forgelab:run`, `forgelab:premium`, and
 cross-origin requests are enabled. See `docs/12-forgelab-integration.md` for
 the endpoint contract and deployment sequence.
 
-Administrator access tokens can also create, update, soft-delete, disable, and
-reset passwords for local users through the write endpoints under
-`/api/v1/users`. Passwords are validated and bcrypt-hashed before persistence;
-disabling, deleting, or resetting a user revokes that user's active refresh
-session. Management endpoints use the role menu permission strings from
-`sys_role_menu`; administrator access bypasses those checks and other roles are
-constrained by their configured data scope.
+具有对应精确权限和数据范围的认证主体可通过 `/api/v1/users` 创建、更新、软删除、停用本地用户及重置密码。密码通过 bcrypt 哈希后保存；停用、删除和重置密码具有会话撤销逻辑。当前保护覆盖首选角色和真实多角色关联中的系统 `admin` 角色，批量删除先校验全部目标；会话撤销失败传播及跨事务并发一致性仍由 S2 收敛。
+
+规范权限目录和角色权限绑定（`sys_permission`、`sys_role_permission`）是授权来源，菜单绑定用于导航展示。多角色权限和范围按现行策略合并；`permission:manage` 不替代精确动作权限或数据范围。LiveView 与 HTTP 的受保护读取、详情、分页和导出均执行当前主体范围检查。明确授权拒绝会清理失效页面缓存，普通读取故障保留可重试状态。角色分配或清空需要 `role:assign`，不得将缺失或无效字段解释为清空。参见 [授权架构](docs/08-auth-authorization-parity-architecture.md)。
 
 The organization and permission foundation now includes PostgreSQL-backed
 departments, posts, roles, menus, role-menu assignments, and the authenticated
@@ -140,12 +145,7 @@ custom departments, the current department tree, the current department, and
 the current user. Role users can be queried and assigned or unassigned in bulk
 under the role grant endpoints.
 
-Authenticated users can read and update their own profile under
-`/api/v1/profile`, including old-password-checked password changes and
-avatar URL updates, and `PUT /api/v1/profile/avatar` accepts the original
-`avatarfile` multipart upload and stores profile resources under `FILE_BASE_DIR`.
-User create and update commands validate referenced
-departments, posts, and roles before writing.
+HTTP 个人资料入口 `/api/v1/profile` 按既有 SELF 资源规则和人类凭据限制执行。已认证 LiveView 人类会话的本人资料读取由服务端主体唯一确定，不接受客户端目标 ID，无管理角色的用户也能读取本人资料。个人资料更新、旧密码校验改密及头像更新保留现有认证策略；`PUT /api/v1/profile/avatar` 支持 `avatarfile` multipart 上传，文件存储于 `FILE_BASE_DIR`。API Key 不能调用人类资料入口。用户写入验证引用的部门、岗位和角色。
 
 Public clients read published and enabled notices from `/api/v1/notices`.
 Administrators read scoped notice metadata from `/api/v1/notices/manage` and
@@ -219,9 +219,11 @@ JSON API 统一使用 `/api/v1` 前缀和 `{success, data, message, error}` 响�
 ```bash
 mix format --check-formatted
 mix check.source_lines
-MIX_ENV=prod mix compile --warnings-as-errors
-mix test
-mix test --include integration
+MIX_ENV=test mix compile --warnings-as-errors
+mix hex.audit
+node --test test/js/phx_confirm.test.mjs
+mix test --cover
+mix test --only integration
 ```
 
 发布工作流还会验证正式标签、数据库迁移可重复执行、备份恢复、认证、刷新令牌轮换、JWK、API Key 范围、文件和健康检查，随后执行镜像 smoke、Cosign、SBOM、provenance 和 GitHub Release 资产核验。公网 IdP、硬件 Passkey、多节点恢复、生产 TLS/代理链和生产发布窗口仍需在目标环境单独验收。

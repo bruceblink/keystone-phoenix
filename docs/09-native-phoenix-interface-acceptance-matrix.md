@@ -2,6 +2,10 @@
 
 正式版本的同一份 admin-web 必须能够替换连接 Native 或 Phoenix。发布验收条件、双后端页面流程和证据要求见 [`10-admin-web-backend-interchangeability-acceptance.md`](10-admin-web-backend-interchangeability-acceptance.md)。
 
+## 当前发行适用范围
+
+本文件保留原 Native/Phoenix 路由及三端兼容历史证据。v1.1.6 候选新增的是 Phoenix 安全维护修复，不代表 Native 或 admin-web 同步发布。S1.2 的真实 PostgreSQL、HTTP 和 LiveView 集成回归已经通过；本版本保持已登记 DTO、分页及错误契约。旧缓存不得提供越权读取能力；角色分配需要精确权限；当前人类 LiveView 本人资料与 HTTP SELF 入口的边界见 [授权架构](08-auth-authorization-parity-architecture.md)。S5 完整双后端页面矩阵、S4 ForgeLab 浏览器链路及 S7 外部身份/生产恢复仍须独立验收。当前候选范围及证据见 [v1.1.6 发行说明](14-release-v1.1.6.md)。
+
 ## 术语和命名
 
 | 术语 | English | 职责和边界 |
