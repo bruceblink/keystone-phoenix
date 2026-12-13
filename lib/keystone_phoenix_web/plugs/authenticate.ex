@@ -95,11 +95,8 @@ defmodule KeystonePhoenixWeb.Plugs.Authenticate do
            :ok <- authorize_admin(subject, admin?),
            :ok <- authorize_permission(subject, conn, permissions),
            :ok <- validate_bulk_user_ids(conn, scopes),
-           true <- data_scope_allowed?(subject, conn, scopes) do
+           :ok <- authorize_data_scope(subject, conn, scopes) do
         :ok
-      else
-        false -> {:error, :data_scope_denied}
-        {:error, _reason} = error -> error
       end
     end
   end
@@ -173,33 +170,33 @@ defmodule KeystonePhoenixWeb.Plugs.Authenticate do
     end
   end
 
-  defp data_scope_allowed?(_user, _conn, scopes) when map_size(scopes) == 0, do: true
+  defp authorize_data_scope(_user, _conn, scopes) when map_size(scopes) == 0, do: :ok
 
-  defp data_scope_allowed?(user, conn, scopes) do
+  defp authorize_data_scope(user, conn, scopes) do
     case Map.get(scopes, conn.private[:phoenix_action]) do
       {:dept, key} ->
-        Authz.scope_allowed?(user, :dept, param(conn.params, key), %{params: conn.params})
+        Authz.authorize_scope(user, :dept, param(conn.params, key), %{params: conn.params})
 
       {:user, key} ->
-        Authz.scope_allowed?(user, :user, param(conn.params, key), %{params: conn.params})
+        Authz.authorize_scope(user, :user, param(conn.params, key), %{params: conn.params})
 
       {:user_update, key} ->
-        Authz.scope_allowed?(user, :user_update, param(conn.params, key), %{attrs: conn.params})
+        Authz.authorize_scope(user, :user_update, param(conn.params, key), %{attrs: conn.params})
 
       {:users, key} ->
         # 缺少批量目标时交给控制器返回参数错误；存在目标时仍逐项检查数据范围。
         if Map.has_key?(conn.params, key) or Map.has_key?(conn.params, String.to_atom(key)) do
           ids = param(conn.params, key) |> String.split(",") |> Enum.map(&String.trim/1)
-          Authz.scope_allowed?(user, :users, ids, %{params: conn.params})
+          Authz.authorize_scope(user, :users, ids, %{params: conn.params})
         else
-          true
+          :ok
         end
 
       nil ->
-        true
+        :ok
 
       _scope ->
-        false
+        {:error, :data_scope_denied}
     end
   end
 

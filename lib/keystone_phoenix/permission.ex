@@ -140,8 +140,81 @@ defmodule KeystonePhoenix.Permission do
   end
 
   @doc "Checks the existing user and a changed destination department at the write entrance."
-  def user_update_allowed?(user, target_user_id, attrs) do
-    with target_id when is_binary(target_id) <- parse_uuid(target_user_id) do
+  def user_update_allowed?(user, target_user_id, attrs),
+    do: scope_decision(user, :user_update, {target_user_id, attrs}) == :ok
+
+  @doc "Checks whether a department can be created under the actor's scope."
+  def department_create_allowed?(user, parent_id),
+    do: scope_decision(user, :dept_create, parent_id) == :ok
+
+  @doc "Checks both the existing department and its requested new parent."
+  def department_update_allowed?(user, target_id, parent_id),
+    do: scope_decision(user, :dept_update, {target_id, parent_id}) == :ok
+
+  @doc "Checks a department or user target against the user's role data scope."
+  @spec data_scope_allowed?(map(), :dept | :user, term()) :: boolean()
+  def data_scope_allowed?(user, kind, target) when kind in [:dept, :user],
+    do: scope_decision(user, kind, target) == :ok
+
+  @doc "Checks every user ID in a bulk operation against the current data scope."
+  @spec data_scope_users_allowed?(map(), term()) :: boolean()
+  def data_scope_users_allowed?(user, ids), do: scope_decision(user, :users, ids) == :ok
+
+  @doc "保留目标、启用角色与部门树读取的故障分类，不把异常解释为明确拒绝。"
+  def scope_decision(user, kind, target) do
+    subject = Principal.from_user(user)
+
+    cond do
+      not Principal.roles_available?(subject) ->
+        {:error, :authorization_unavailable}
+
+      scope_check?(subject, kind, target) ->
+        :ok
+
+      true ->
+        {:error, :data_scope_denied}
+    end
+  rescue
+    _error -> {:error, :authorization_unavailable}
+  end
+
+  defp scope_check?(_user, :none, _target), do: true
+
+  defp scope_check?(subject, :self, target) do
+    with {:ok, subject_id} <- KeystonePhoenix.Params.parse_uuid(subject.subject_id),
+         {:ok, target_id} <- KeystonePhoenix.Params.parse_uuid(target) do
+      subject_id == target_id or
+        Enum.any?(active_data_scopes(subject), &(&1 in ["ALL", "TENANT"]))
+    else
+      _ -> false
+    end
+  end
+
+  defp scope_check?(user, :dept, target),
+    do: check_scope(user, parse_uuid(target), nil)
+
+  defp scope_check?(user, :user, target) do
+    case parse_uuid(target) do
+      nil ->
+        false
+
+      user_id ->
+        # 成功读取后不存在的目标仍由领域入口返回 not_found。
+        case Repo.get_by(SysUser, user_id: user_id, deleted: false) do
+          nil -> true
+          target -> check_scope(user, target.dept_id, target.user_id)
+        end
+    end
+  end
+
+  defp scope_check?(user, :users, ids) when is_binary(ids),
+    do: scope_check?(user, :users, String.split(ids, ",", trim: true))
+
+  defp scope_check?(user, :users, ids) when is_list(ids),
+    do: ids != [] and Enum.all?(ids, &scope_check?(user, :user, &1))
+
+  defp scope_check?(user, :user_update, {target, attrs}) when is_map(attrs) do
+    with target_id when is_binary(target_id) <- parse_uuid(target) do
       case Repo.get_by(SysUser, user_id: target_id, deleted: false) do
         nil ->
           true
@@ -155,8 +228,12 @@ defmodule KeystonePhoenix.Permission do
     end
   end
 
-  @doc "Checks whether a department can be created under the actor's scope."
-  def department_create_allowed?(user, parent_id) do
+  defp scope_check?(_user, :user_update, {_target, _attrs}), do: false
+
+  defp scope_check?(user, :user_update, target),
+    do: scope_check?(user, :user_update, {target, %{}})
+
+  defp scope_check?(user, :dept_create, parent_id) do
     with {:ok, parent_id} <- optional_uuid(parent_id) do
       check_scope(user, parent_id, nil)
     else
@@ -164,8 +241,7 @@ defmodule KeystonePhoenix.Permission do
     end
   end
 
-  @doc "Checks both the existing department and its requested new parent."
-  def department_update_allowed?(user, target_id, parent_id) do
+  defp scope_check?(user, :dept_update, {target_id, parent_id}) do
     with {:ok, target_id} <- required_uuid(target_id),
          {:ok, parent_id} <- optional_uuid(parent_id),
          true <- check_scope(user, target_id, nil),
@@ -176,40 +252,10 @@ defmodule KeystonePhoenix.Permission do
     end
   end
 
-  @doc "Checks a department or user target against the user's role data scope."
-  @spec data_scope_allowed?(map(), :dept | :user, term()) :: boolean()
-  def data_scope_allowed?(user, :dept, target_dept_id) do
-    check_scope(user, parse_uuid(target_dept_id), nil)
-  end
+  defp scope_check?(user, :dept_update, target),
+    do: scope_check?(user, :dept_update, {target, nil})
 
-  def data_scope_allowed?(user, :user, target_user_id) do
-    target_user_id = parse_uuid(target_user_id)
-
-    case target_user_id do
-      nil ->
-        false
-
-      user_id ->
-        case Repo.get_by(SysUser, user_id: user_id, deleted: false) do
-          nil -> true
-          target -> check_scope(user, target.dept_id, target.user_id)
-        end
-    end
-  rescue
-    _error -> false
-  end
-
-  @doc "Checks every user ID in a bulk operation against the current data scope."
-  @spec data_scope_users_allowed?(map(), term()) :: boolean()
-  def data_scope_users_allowed?(user, ids) when is_binary(ids) do
-    data_scope_users_allowed?(user, String.split(ids, ",", trim: true))
-  end
-
-  def data_scope_users_allowed?(user, ids) when is_list(ids) do
-    ids != [] and Enum.all?(ids, &data_scope_allowed?(user, :user, &1))
-  end
-
-  def data_scope_users_allowed?(_user, _ids), do: false
+  defp scope_check?(_user, _kind, _target), do: false
 
   @doc "Checks whether an actor may assign the requested role during an import."
   @spec role_assignment_allowed?(map(), term()) :: boolean()
@@ -325,8 +371,6 @@ defmodule KeystonePhoenix.Permission do
   defp check_scope(user, target_dept_id, target_user_id) do
     active_roles(user)
     |> Enum.any?(&scope_matches?(&1, user, target_dept_id, target_user_id))
-  rescue
-    _error -> false
   end
 
   defp scope_matches?(%{data_scope: scope}, _user, _target_dept_id, _target_user_id)
@@ -377,6 +421,9 @@ defmodule KeystonePhoenix.Permission do
   end
 
   defp parse_id_set(_value), do: []
+
+  defp user_value(%Principal{} = subject, atom_key, string_key),
+    do: user_value(Principal.to_user(subject), atom_key, string_key)
 
   defp user_value(user, atom_key, string_key) do
     Map.get(user, atom_key, Map.get(user, string_key))
