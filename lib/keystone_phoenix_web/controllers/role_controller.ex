@@ -398,6 +398,12 @@ defmodule KeystonePhoenixWeb.RoleController do
   end
 
   # 保留角色删除现有 422 状态，只将两个阻止条件映射到不同代码。
+  defp render_error(conn, :protected_role_metadata) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(ApiResponse.error(:role_protected, "系统管理员角色编码和启用状态受保护"))
+  end
+
   defp render_error(conn, :protected_admin_membership) do
     conn
     |> put_status(:unprocessable_entity)

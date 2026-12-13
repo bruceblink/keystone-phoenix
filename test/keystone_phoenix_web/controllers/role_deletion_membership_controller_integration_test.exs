@@ -47,6 +47,21 @@ defmodule KeystonePhoenixWeb.RoleDeletionMembershipControllerIntegrationTest do
     refute Repo.get!(SysRole, protected_role.role_id).deleted
   end
 
+  test "system administrator identity changes return protected-role errors through REST" do
+    actor_role = create_role("ALL")
+    grant_permission(actor_role.role_id, "role:update")
+    actor = create_user(actor_role.role_id)
+    protected_role = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    token = step_up_token(actor)
+
+    for attrs <- [%{"code" => "renamed_admin"}, %{"enabled" => false}] do
+      response = put(authorized(token), "/api/v1/roles/#{protected_role.role_id}", attrs)
+      assert get_in(json_response(response, 422), ["error", "code"]) == "role_protected"
+    end
+
+    assert Repo.get!(SysRole, protected_role.role_id) == protected_role
+  end
+
   defp authorized(token), do: put_req_header(build_conn(), "authorization", "Bearer #{token}")
 
   defp create_role(data_scope) do

@@ -5,7 +5,7 @@ defmodule KeystonePhoenix.User.RoleMembership do
 
   alias KeystonePhoenix.Params
   alias KeystonePhoenix.Repo
-  alias KeystonePhoenix.Role.SysRole
+  alias KeystonePhoenix.Role.{SysRole, SystemRoleProtection}
   alias KeystonePhoenix.User.SysUser
   alias KeystonePhoenix.User.SysUserRole
 
@@ -229,11 +229,12 @@ defmodule KeystonePhoenix.User.RoleMembership do
       )
 
     primary_role = List.wrap(role_id)
+    admin_id = SystemRoleProtection.admin_id()
 
     Repo.all(
       from(role in SysRole,
         where:
-          role.deleted == false and role.role_key == "admin" and
+          role.deleted == false and (role.role_key == "admin" or role.role_id == ^admin_id) and
             (role.role_id in ^primary_role or role.role_id in subquery(member_roles)),
         select: role.role_id
       )
