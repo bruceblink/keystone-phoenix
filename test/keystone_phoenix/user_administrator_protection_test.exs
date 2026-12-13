@@ -60,11 +60,38 @@ defmodule KeystonePhoenix.UserAdministratorProtectionTest do
     {:ok, second_tokens} = Auth.login_plaintext(second.username, "Strong!123")
 
     # 仅第二个用户的撤销失败；第一个用户及其会话也必须回滚。
+    reject_session_revoke(second.user_id)
+
+    assert {:error, :unavailable} =
+             User.delete_users([first.user_id, second.user_id], delete_options())
+
+    for user <- [first, second] do
+      refute Repo.get!(SysUser, user.user_id).deleted
+    end
+
+    assert {:ok, _context} = Auth.session_context(first_tokens.token)
+    assert {:ok, _context} = Auth.session_context(second_tokens.token)
+  end
+
+  test "disabling an account rolls back user status when session revocation fails" do
+    user = insert_user(nil)
+    {:ok, tokens} = Auth.login_plaintext(user.username, "Strong!123")
+    before = Repo.get!(SysUser, user.user_id)
+    reject_session_revoke(user.user_id)
+
+    options = [authorization: %{principal: all_scope_principal(%{permissions: ["user:update"]})}]
+
+    assert {:error, :unavailable} = User.change_status(user.user_id, 0, options)
+    assert Repo.get!(SysUser, user.user_id) == before
+    assert {:ok, _context} = Auth.session_context(tokens.token)
+  end
+
+  defp reject_session_revoke(user_id) do
     Repo.query!("""
     CREATE FUNCTION reject_batch_session_revoke() RETURNS trigger
     LANGUAGE plpgsql AS $guard$
     BEGIN
-      IF OLD.user_id = '#{second.user_id}'::uuid AND NEW.active = false THEN
+      IF OLD.user_id = '#{user_id}'::uuid AND NEW.active = false THEN
         RAISE EXCEPTION 'injected batch session revocation failure';
       END IF;
       RETURN NEW;
@@ -77,16 +104,6 @@ defmodule KeystonePhoenix.UserAdministratorProtectionTest do
     BEFORE UPDATE ON auth_sessions
     FOR EACH ROW EXECUTE FUNCTION reject_batch_session_revoke()
     """)
-
-    assert {:error, :unavailable} =
-             User.delete_users([first.user_id, second.user_id], delete_options())
-
-    for user <- [first, second] do
-      refute Repo.get!(SysUser, user.user_id).deleted
-    end
-
-    assert {:ok, _context} = Auth.session_context(first_tokens.token)
-    assert {:ok, _context} = Auth.session_context(second_tokens.token)
   end
 
   defp insert_role do

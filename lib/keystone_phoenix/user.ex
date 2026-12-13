@@ -175,10 +175,25 @@ defmodule KeystonePhoenix.User do
   def update_user(_id, _attrs, _options), do: {:error, :authorization_required}
 
   defp do_update_user(id, attrs, actor_id, intent \\ :preserve) when is_map(attrs) do
-    with {:ok, user} <- get_user(id),
-         {:ok, attrs, role_ids} <- RoleChange.resolve(normalize_attrs(attrs), intent),
-         :ok <- validate_relations(attrs) do
-      update_user_record(user, attrs, role_ids, actor_id)
+    with {:ok, user_id} <- Params.parse_uuid(id) do
+      Session.with_user_lock(user_id, fn ->
+        with %SysUser{} = user <-
+               Repo.one(
+                 from(user in SysUser,
+                   where: user.user_id == ^user_id and user.deleted == false,
+                   lock: "FOR UPDATE"
+                 )
+               ),
+             {:ok, attrs, role_ids} <- RoleChange.resolve(normalize_attrs(attrs), intent),
+             :ok <- validate_relations(attrs) do
+          update_user_record(user, attrs, role_ids, actor_id)
+        else
+          nil -> {:error, :not_found}
+          {:error, reason} -> {:error, reason}
+        end
+      end)
+    else
+      :error -> {:error, :not_found}
     end
   end
 
@@ -186,7 +201,7 @@ defmodule KeystonePhoenix.User do
     changeset = SysUser.update_changeset(user, attrs) |> Audit.put_actor(:updater_id, actor_id)
     changeset = bump_permission_version(changeset, user, role_ids)
 
-    case RoleMembership.update_user(changeset, role_ids) do
+    case RoleMembership.update_user_in_transaction(changeset, role_ids) do
       {:ok, updated} = result ->
         revoke_if_disabled(user, updated)
         result
@@ -472,7 +487,7 @@ defmodule KeystonePhoenix.User do
   end
 
   defp revoke_if_disabled(%{status: 1}, %{status: status, user_id: user_id}) when status != 1 do
-    Session.revoke_account(user_id)
+    Session.revoke_account_in_transaction(user_id)
   end
 
   defp revoke_if_disabled(_old_user, _updated_user), do: :ok
