@@ -1,5 +1,11 @@
 import Config
 
+# Only ordinary CI uses inexpensive fixture hashing. Local tests, manual
+# verification and stable release validation keep the dependency's default cost.
+if System.get_env("KEYSTONE_CI_FAST_BCRYPT") == "1" do
+  config :bcrypt_elixir, log_rounds: 4
+end
+
 # Configure your database
 #
 # The MIX_TEST_PARTITION environment variable can be used

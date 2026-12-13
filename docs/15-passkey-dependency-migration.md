@@ -18,4 +18,4 @@
 
 在隔离 Sprite PostgreSQL 测试环境，现有数据库与从空库迁移的数据库逐项比较：7 张表、34 个字段、17 个索引及 42 个约束完全一致（包含类型、长度、精度、默认值、可空性、外键和索引定义）。已有数据库执行迁移返回 Migrations already up。两套数据库均通过 Passkey 专项 10 项默认测试及 1 项真实 HTTP 集成。测试使用本地生成的 EC 测试密钥及真实 Wax 注册/签名验证，包括现有格式公钥、重复凭据、错误签名/Origin/Challenge/UV/账户句柄、过期 Challenge、重复消费及 HTTP 重放拒绝。单会话测试先正常注销密码会话再执行 Passkey 登录；没有修改业务会话限制。
 
-严格编译、源码限制与 Hex 审计通过。完整默认及集成测试、精确提交远端 CI 和合并后部署仍需确认。未读取或修改生产数据库，未执行实际硬件/浏览器 Passkey 验证，未发布新版本。PR #46 在依赖修复合并并基于新主线重新验收前保持 Draft。
+严格编译、源码限制与 Hex 审计通过。[PR #47](https://github.com/bruceblink/keystone-phoenix/pull/47) 本地与 [远端 CI 49115285839](https://github.com/bruceblink/keystone-phoenix/actions/runs/49115285839) 均通过 639 项默认与 221 项集成测试，覆盖率 65.25%。已 Rebase 合并至 c4185a2378963ff1ae94dd54ba48eb47c52e4968，源分支已删除；[主线 CI 49118270980](https://github.com/bruceblink/keystone-phoenix/actions/runs/49118270980) 的实际部署仍需确认。未读取或修改生产数据库，未执行实际硬件/浏览器 Passkey 验证，未发布新版本。PR #46 在依赖修复合并并基于新主线重新验收前保持 Draft。

@@ -29,6 +29,10 @@ fi
 
 while IFS= read -r -d '' path; do
   case "$path" in
+    # Production imports prod.exs; test and development configuration are
+    # not runtime inputs for the MIX_ENV=prod image.
+    config/test.exs|config/dev.exs)
+      ;;
     # Runtime and deployment inputs must take precedence over documentation.
     lib/*|config/*|priv/*|rel/*|vendor/*|mix.exs|mix.lock|Dockerfile|.dockerignore|fly.toml|.github/workflows/test.yml|scripts/ci_should_deploy.sh)
       echo true
