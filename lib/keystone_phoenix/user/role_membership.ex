@@ -173,6 +173,25 @@ defmodule KeystonePhoenix.User.RoleMembership do
     result
   end
 
+  @doc "按首选角色与全部真实关联的并集保护系统 admin 角色，不依赖角色启用状态。"
+  def protected_admin?(%SysUser{user_id: user_id, role_id: role_id}) do
+    member_roles =
+      from(membership in SysUserRole,
+        where: membership.user_id == ^user_id,
+        select: membership.role_id
+      )
+
+    primary_role = List.wrap(role_id)
+
+    Repo.exists?(
+      from(role in SysRole,
+        where:
+          role.deleted == false and role.role_key == "admin" and
+            (role.role_id in ^primary_role or role.role_id in subquery(member_roles))
+      )
+    )
+  end
+
   @doc "读取用户当前已保存的规范角色 ID，并按 ID 排序。"
   def list_role_ids_for_user(user_id) do
     case Params.parse_uuid(user_id) do

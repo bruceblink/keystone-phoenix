@@ -435,40 +435,35 @@ defmodule KeystonePhoenix.User do
   end
 
   defp delete_users_in_transaction(ids, actor_id) do
-    Enum.reduce_while(ids, :ok, fn user_id, :ok ->
-      case get_user(user_id) do
-        {:error, :not_found} ->
-          Repo.rollback(:not_found)
+    # 在第一次写入或会话撤销前验证整个批次。管理员保护不依赖首选角色的顺序。
+    users =
+      Enum.map(ids, fn user_id ->
+        case get_user(user_id) do
+          {:error, :not_found} ->
+            Repo.rollback(:not_found)
 
-        {:ok, user} ->
-          if user.user_id == actor_id or protected_role_user?(user) do
-            Repo.rollback(:protected_user)
-          else
-            changeset = Ecto.Changeset.change(user, deleted: true)
-            changeset = Audit.put_actor(changeset, :updater_id, actor_id)
+          {:ok, user} ->
+            if user.user_id == actor_id or RoleMembership.protected_admin?(user),
+              do: Repo.rollback(:protected_user),
+              else: user
+        end
+      end)
 
-            case Repo.update(changeset) do
-              {:ok, _deleted} ->
-                Session.revoke_account(user.user_id)
-                {:cont, :ok}
+    Enum.each(users, fn user ->
+      changeset = Ecto.Changeset.change(user, deleted: true)
+      changeset = Audit.put_actor(changeset, :updater_id, actor_id)
 
-              {:error, _changeset} ->
-                Repo.rollback(:update_failed)
-            end
-          end
+      case Repo.update(changeset) do
+        {:ok, _deleted} ->
+          Session.revoke_account(user.user_id)
+
+        {:error, _changeset} ->
+          Repo.rollback(:update_failed)
       end
     end)
-  end
 
-  # 管理员账号通过系统角色保护；用户表不保存独立管理员旁路字段。
-  defp protected_role_user?(%{role_id: role_id}) do
-    case Role.get_role(role_id) do
-      {:ok, %{role_key: "admin"}} -> true
-      _ -> false
-    end
+    :ok
   end
-
-  defp protected_role_user?(_user), do: false
 
   defp revoke_if_disabled(%{status: 1}, %{status: status, user_id: user_id}) when status != 1 do
     Session.revoke_account(user_id)

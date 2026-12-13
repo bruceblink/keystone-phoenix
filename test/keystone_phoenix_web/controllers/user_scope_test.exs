@@ -8,7 +8,7 @@ defmodule KeystonePhoenixWeb.UserScopeTest do
   alias KeystonePhoenix.Identity
   alias KeystonePhoenix.Menu.SysMenu
   alias KeystonePhoenix.Role.{SysRole, SysRoleMenu}
-  alias KeystonePhoenix.User.SysUser
+  alias KeystonePhoenix.User.{RoleMembership, SysUser}
   alias KeystonePhoenixWeb.Live.AdminSupport
 
   setup do
@@ -333,6 +333,22 @@ defmodule KeystonePhoenixWeb.UserScopeTest do
     assert response.status == 403
     assert json_response(response, 403)["error"]["code"] == "data_scope_denied"
     assert {:ok, _user} = User.get_user(ctx.oldest.user_id)
+
+    admin_role = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    protected = Repo.update!(Ecto.Changeset.change(ctx.descendant, role_id: ctx.role.role_id))
+    RoleMembership.replace_user_roles([protected.user_id], [ctx.role.role_id, admin_role.role_id])
+
+    response =
+      delete(
+        authorized(actor_token),
+        "/api/v1/users?ids=#{ctx.oldest.user_id},#{protected.user_id}",
+        %{}
+      )
+
+    assert json_response(response, 422)["error"]["code"] == "validation_failed"
+    refute Repo.get!(SysUser, ctx.oldest.user_id).deleted
+    refute Repo.get!(SysUser, protected.user_id).deleted
+    assert {:ok, _session} = Auth.session_context(target_tokens.token)
 
     response =
       delete(

@@ -12,7 +12,7 @@ defmodule KeystonePhoenixWeb.AdminUserDeleteConfirmationTest do
   alias KeystonePhoenix.Authz.{PolicyCache, SysPermission, SysRolePermission}
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Role.SysRole
-  alias KeystonePhoenix.User.SysUser
+  alias KeystonePhoenix.User.{RoleMembership, SysUser}
 
   setup do
     ensure_captcha_config()
@@ -82,6 +82,26 @@ defmodule KeystonePhoenixWeb.AdminUserDeleteConfirmationTest do
     assert live_socket(view).assigns.selected_user_ids == [to_string(admin.user_id)]
     refute Repo.get!(SysUser, admin.user_id).deleted
     refute Repo.get!(SysUser, unrelated.user_id).deleted
+  end
+
+  @tag :integration
+  test "批量删除包含非首选管理员角色时完整拒绝", %{conn: conn, admin: admin} do
+    {:ok, ordinary} = create_user(%{})
+    {:ok, protected} = create_user(%{"role_id" => admin.role_id})
+    admin_role = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    RoleMembership.replace_user_roles([protected.user_id], [admin.role_id, admin_role.role_id])
+
+    {:ok, view, _html} = login_view(conn, admin)
+    select_users(view, [ordinary, protected])
+    view |> form("#user-delete-form") |> render_submit()
+
+    assert has_element?(view, "#user-delete-modal [role='alert']", "当前用户或管理员不能删除")
+    assert live_socket(view).assigns.active_modal == "user-delete"
+    refute Repo.get!(SysUser, ordinary.user_id).deleted
+    refute Repo.get!(SysUser, protected.user_id).deleted
+
+    assert RoleMembership.list_role_ids_for_user(protected.user_id) ==
+             Enum.sort([admin.role_id, admin_role.role_id])
   end
 
   @tag :integration
