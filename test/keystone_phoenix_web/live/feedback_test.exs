@@ -29,6 +29,9 @@ defmodule KeystonePhoenixWeb.Live.FeedbackTest do
 
     assert Feedback.code(AdminSupport.form_error({:error, :unavailable})) ==
              "service_unavailable"
+
+    assert AdminSupport.form_error({:error, :authorization_unavailable}) ==
+             {:error, "authorization_unavailable", "授权服务暂不可用，请稍后重试"}
   end
 
   test "role deletion errors distinguish members from protected roles" do

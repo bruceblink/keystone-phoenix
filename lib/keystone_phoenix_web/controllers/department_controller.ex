@@ -80,6 +80,20 @@ defmodule KeystonePhoenixWeb.DepartmentController do
     end
   end
 
+  defp render_error(conn, :permission_denied) do
+    conn |> put_status(:forbidden) |> json(ApiResponse.error(:permission_denied, "没有操作权限"))
+  end
+
+  defp render_error(conn, :data_scope_denied) do
+    conn |> put_status(:forbidden) |> json(ApiResponse.error(:data_scope_denied, "没有数据权限"))
+  end
+
+  defp render_error(conn, :authorization_unavailable) do
+    conn
+    |> put_status(:service_unavailable)
+    |> json(ApiResponse.error(:authorization_unavailable, "授权服务暂不可用"))
+  end
+
   defp render_error(conn, :not_found) do
     conn
     |> put_status(:not_found)

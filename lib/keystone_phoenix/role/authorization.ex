@@ -27,12 +27,9 @@ defmodule KeystonePhoenix.Role.Authorization do
     case Command.authorize_resource(options, permission, :role) do
       :ok ->
         with {:ok, principal} <- principal(options),
-             true <-
-               is_nil(user_ids) or user_ids == [] or
-                 assignment_targets_allowed?(principal, user_ids) do
+             :ok <- authorize_assignment_targets(principal, user_ids) do
           :ok
         else
-          false -> {:error, :data_scope_denied}
           {:error, reason} -> {:error, reason}
         end
 
@@ -48,10 +45,12 @@ defmodule KeystonePhoenix.Role.Authorization do
   def authorize_assignment(_options, _permission, _user_ids),
     do: {:error, :authorization_required}
 
-  defp assignment_targets_allowed?(principal, user_ids) do
+  defp authorize_assignment_targets(_principal, user_ids) when user_ids in [nil, []], do: :ok
+
+  defp authorize_assignment_targets(principal, user_ids) do
     case direct_scope(principal) do
-      scope when scope in ["ALL", "TENANT"] -> true
-      _scope -> Authz.scope_allowed?(principal, :users, user_ids)
+      scope when scope in ["ALL", "TENANT"] -> :ok
+      _scope -> Authz.authorize_scope(principal, :users, user_ids)
     end
   end
 
