@@ -77,6 +77,8 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Feedback do
        when reason in [:data_scope_denied],
        do: :data_scope_denied
 
+  defp code_for_reason(:authorization_unavailable), do: :authorization_unavailable
+
   defp code_for_reason(reason)
        when reason in [
               :unavailable,
@@ -148,6 +150,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Feedback do
   defp message_for_reason(:permission_denied), do: "没有操作权限"
   defp message_for_reason(:role_assignment_forbidden), do: "没有角色分配权限"
   defp message_for_reason(:data_scope_denied), do: "没有数据权限"
+  defp message_for_reason(:authorization_unavailable), do: "授权服务暂不可用，请稍后重试"
   defp message_for_reason(:already_logged_in), do: "该账号已经登录"
   defp message_for_reason(:login_limiter_unavailable), do: "登录限流服务暂不可用"
   defp message_for_reason(:scope_exceeds_permissions), do: "授权范围超过当前账号权限"

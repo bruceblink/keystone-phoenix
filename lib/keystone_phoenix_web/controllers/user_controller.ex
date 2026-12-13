@@ -183,6 +183,10 @@ defmodule KeystonePhoenixWeb.UserController do
 
       {:error, :unavailable} ->
         render_error(conn, :unavailable)
+
+      {:error, reason}
+      when reason in [:permission_denied, :data_scope_denied, :authorization_unavailable] ->
+        render_error(conn, reason)
     end
   end
 
@@ -387,6 +391,20 @@ defmodule KeystonePhoenixWeb.UserController do
   defp import_error_message(:invalid_headers), do: "Excel 表头无效"
   defp import_error_message(:empty_sheet), do: "Excel 工作表为空"
   defp import_error_message(:invalid_workbook), do: "Excel 文件无效或超过大小限制"
+
+  defp render_error(conn, :permission_denied) do
+    conn |> put_status(:forbidden) |> json(ApiResponse.error(:permission_denied, "没有操作权限"))
+  end
+
+  defp render_error(conn, :data_scope_denied) do
+    conn |> put_status(:forbidden) |> json(ApiResponse.error(:data_scope_denied, "没有数据权限"))
+  end
+
+  defp render_error(conn, :authorization_unavailable) do
+    conn
+    |> put_status(:service_unavailable)
+    |> json(ApiResponse.error(:authorization_unavailable, "授权服务暂不可用"))
+  end
 
   defp render_error(conn, :not_found) do
     conn

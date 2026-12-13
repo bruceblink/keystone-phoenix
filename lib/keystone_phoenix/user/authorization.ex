@@ -104,23 +104,24 @@ defmodule KeystonePhoenix.User.Authorization do
     end
   end
 
-  defp authorize_permission(principal, permission) do
-    if Authz.allowed?(principal, permission), do: :ok, else: {:error, :permission_denied}
-  end
+  defp authorize_permission(principal, permission),
+    do: Authz.authorize(principal, permission)
 
   defp authorize_scope(principal, kind, target, context \\ %{}) do
-    if Authz.scope_allowed?(principal, kind, target, context),
-      do: :ok,
-      else: {:error, :data_scope_denied}
+    Authz.authorize_scope(principal, kind, target, context)
   end
 
   defp attr_value(attrs, string_key, atom_key),
     do: Map.get(attrs, string_key, Map.get(attrs, atom_key))
 
   defp authorize_role_change(principal, intent, mode) do
-    if RoleChange.requires_permission?(intent, mode) and
-         not Authz.allowed?(principal, "role:assign"),
-       do: {:error, :role_assignment_forbidden},
-       else: :ok
+    if RoleChange.requires_permission?(intent, mode) do
+      case Authz.authorize(principal, "role:assign") do
+        {:error, :permission_denied} -> {:error, :role_assignment_forbidden}
+        decision -> decision
+      end
+    else
+      :ok
+    end
   end
 end

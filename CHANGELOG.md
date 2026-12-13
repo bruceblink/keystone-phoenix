@@ -2,7 +2,8 @@
 
 ## 尚未发行（Unreleased，目标 v1.1.7）
 
-- S1.4 第五个切片：共享目标数据范围决策区分正常拒绝与查询不可用；HTTP 守卫传播结构化错误，布尔兼容接口仍默认拒绝。正常读取与目标、角色、部门树连接故障专项通过；初始候选完整 CI 已通过，追加故障回归后的精确提交待复验。
+- S1.4 第六个切片：用户、部门和角色分配领域授权保留明确拒绝与授权不可用的区别，用户/部门 HTTP 错误映射和 LiveView 通用写入反馈保留稳定错误码；专项验收通过，精确提交完整 CI 待验收。
+- S1.4 第五个切片：共享目标数据范围决策区分正常拒绝与查询不可用；HTTP 守卫传播结构化错误，布尔兼容接口仍默认拒绝。正常读取与目标、角色、部门树连接故障专项通过；[PR #42](https://github.com/bruceblink/keystone-phoenix/pull/42) 已通过完整 CI 并合并。
 - S1.4 第四个切片：会话存储核验区分失效和不可用，Bearer 与 MFA 会话上下文保留 authorization_unavailable；LiveView 在会话存储故障时清理当前连接的敏感状态，不主动撤销共享服务端会话。[PR #41](https://github.com/bruceblink/keystone-phoenix/pull/41) 已通过完整 CI 并合并。
 - S1.4 第三个切片：共享 HTTP 认证守卫保留允许、拒绝和授权不可用决策；权限任选其一仍保留既有并集语义，确定授权不可用时返回 503。纯认证入口不增加角色查询依赖；[PR #40](https://github.com/bruceblink/keystone-phoenix/pull/40) 已通过完整 CI 并合并。
 - S1.4 第二个切片：菜单与权限查询复用角色解析结果，明确区分空集合和授权不可用；API Key 签发、轮换遇到数据库连接或授权读取故障时回滚并返回 authorization_unavailable，API Key HTTP 认证故障返回 503。[PR #39](https://github.com/bruceblink/keystone-phoenix/pull/39) 已通过完整 CI 并合并。
