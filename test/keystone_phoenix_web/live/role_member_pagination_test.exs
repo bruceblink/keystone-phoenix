@@ -133,6 +133,25 @@ defmodule KeystonePhoenixWeb.RoleMemberPaginationTest do
     assert Repo.get_by!(SysUserRole, user_id: protected.user_id, role_id: admin_role.role_id)
   end
 
+  @tag :integration
+  test "停用系统管理员角色时显示受保护错误", %{conn: conn, admin: admin} do
+    admin_role = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    permission = Repo.get_by!(SysPermission, permission: "role:update")
+
+    Repo.insert!(%SysRolePermission{
+      role_id: admin.role_id,
+      permission_id: permission.permission_id
+    })
+
+    PolicyCache.invalidate()
+    {:ok, view, _html} = login_view(conn, admin)
+    render_click(view, "show-panel", %{"panel" => "roles"})
+    render_click(view, "toggle-role-status", %{"role-id" => admin_role.role_id, "status" => "0"})
+
+    assert Feedback.code(live_socket(view).assigns.role_feedback) == "role_protected"
+    assert Repo.get!(SysRole, admin_role.role_id) == admin_role
+  end
+
   defp assert_cleared_members(assigns, code) do
     assert assigns.selected_role_id == ""
     assert assigns.selected_role_name == ""

@@ -10,7 +10,7 @@ defmodule KeystonePhoenix.Role do
   alias KeystonePhoenix.Authz
   alias KeystonePhoenix.Authz.PolicyCache
   alias KeystonePhoenix.Menu.SysMenu
-  alias KeystonePhoenix.Role.{SysRole, SysRoleMenu}
+  alias KeystonePhoenix.Role.{SysRole, SysRoleMenu, SystemRoleProtection}
   alias KeystonePhoenix.Role.Permissions
   alias KeystonePhoenix.Role.MemberIdentity
   alias KeystonePhoenix.Role.PermissionVersion
@@ -112,6 +112,7 @@ defmodule KeystonePhoenix.Role do
 
     Repo.transaction(fn ->
       changeset = SysRole.changeset(%SysRole{}, attrs) |> Audit.put_actor(:creator_id, actor_id)
+      SystemRoleProtection.ensure_creatable!(changeset)
 
       role =
         case Repo.insert(changeset) do
@@ -142,30 +143,30 @@ defmodule KeystonePhoenix.Role do
   def update_role(_id, _attrs, _options), do: {:error, :authorization_required}
 
   defp do_update_role(id, attrs, actor_id) when is_map(attrs) do
-    with {:ok, role} <- get_role(id) do
-      menu_ids = menu_ids_from(attrs)
-      permissions = Permissions.from_attrs(attrs)
-      attrs = normalize_attrs(attrs)
+    menu_ids = menu_ids_from(attrs)
+    permissions = Permissions.from_attrs(attrs)
+    attrs = normalize_attrs(attrs)
 
-      Repo.transaction(fn ->
-        changeset = SysRole.changeset(role, attrs) |> Audit.put_actor(:updater_id, actor_id)
+    Repo.transaction(fn ->
+      role = SystemRoleProtection.lock_role!(id)
+      changeset = SysRole.changeset(role, attrs) |> Audit.put_actor(:updater_id, actor_id)
+      SystemRoleProtection.ensure_update_allowed!(changeset)
 
-        updated =
-          case Repo.update(changeset) do
-            {:ok, updated} -> updated
-            {:error, changeset} -> Repo.rollback(changeset)
-          end
+      updated =
+        case Repo.update(changeset) do
+          {:ok, updated} -> updated
+          {:error, changeset} -> Repo.rollback(changeset)
+        end
 
-        if is_list(menu_ids), do: replace_menu_ids(updated.role_id, menu_ids)
+      if is_list(menu_ids), do: replace_menu_ids(updated.role_id, menu_ids)
 
-        if is_list(permissions),
-          do: Permissions.replace_in_transaction(updated.role_id, permissions)
+      if is_list(permissions),
+        do: Permissions.replace_in_transaction(updated.role_id, permissions)
 
-        bump_role_user_permission_versions(updated.role_id)
-        updated
-      end)
-      |> invalidate_policy_cache()
-    end
+      bump_role_user_permission_versions(updated.role_id)
+      updated
+    end)
+    |> invalidate_policy_cache()
   end
 
   def delete_role(id, options)
@@ -189,29 +190,12 @@ defmodule KeystonePhoenix.Role do
   def delete_roles(_ids, _options), do: {:error, :authorization_required}
 
   defp do_delete_role(id, actor_id) do
-    with {:ok, role} <- get_role(id) do
-      cond do
-        role.role_key == "admin" ->
-          {:error, :protected_role}
-
-        UserCount.count(role.role_id) > 0 ->
-          {:error, :has_users}
-
-        true ->
-          Repo.transaction(fn ->
-            Repo.delete_all(from(rm in SysRoleMenu, where: rm.role_id == ^role.role_id))
-
-            changeset = Ecto.Changeset.change(role, deleted: true)
-            changeset = Audit.put_actor(changeset, :updater_id, actor_id)
-
-            case Repo.update(changeset) do
-              {:ok, _deleted} -> :ok
-              {:error, changeset} -> Repo.rollback(changeset)
-            end
-          end)
-          |> invalidate_policy_cache()
-      end
-    end
+    Repo.transaction(fn ->
+      role = SystemRoleProtection.lock_role!(id)
+      delete_roles_in_transaction([role.role_id], actor_id)
+      :ok
+    end)
+    |> invalidate_policy_cache()
   end
 
   defp do_delete_roles(ids, actor_id) when is_list(ids) do
@@ -232,6 +216,7 @@ defmodule KeystonePhoenix.Role do
     roles =
       from(role in SysRole,
         where: role.deleted == false and role.role_id in ^ids,
+        order_by: role.role_id,
         lock: "FOR UPDATE"
       )
       |> Repo.all()
@@ -241,7 +226,7 @@ defmodule KeystonePhoenix.Role do
     else
       Enum.each(roles, fn role ->
         cond do
-          role.role_key == "admin" ->
+          SystemRoleProtection.admin?(role) ->
             Repo.rollback(:protected_role)
 
           UserCount.count(role.role_id) > 0 ->
@@ -268,9 +253,8 @@ defmodule KeystonePhoenix.Role do
   def change_status(id, status, options)
 
   def change_status(id, status, options) when is_list(options) do
-    with :ok <- Authorization.authorize_write(options, "role:update"),
-         menu_ids <- menu_ids_for_role_unchecked(id) do
-      update_role(id, %{"status" => status, "menuIds" => menu_ids}, options)
+    with :ok <- Authorization.authorize_write(options, "role:update") do
+      do_update_role(id, %{"status" => status}, Authorization.actor_id(options))
     end
   end
 
@@ -287,15 +271,8 @@ defmodule KeystonePhoenix.Role do
   def update_data_scope(_id, _attrs, _options), do: {:error, :authorization_required}
 
   defp do_update_data_scope(id, attrs, actor_id) when is_map(attrs) do
-    with {:ok, role} <- get_role(id) do
-      attrs = normalize_attrs(attrs)
-
-      role
-      |> SysRole.changeset(attrs)
-      |> Audit.put_actor(:updater_id, actor_id)
-      |> Repo.update()
-      |> invalidate_policy_cache()
-    end
+    # 保留原先只写角色字段的契约，复用锁内元数据保护和权限版本更新。
+    do_update_role(id, normalize_attrs(attrs), actor_id)
   end
 
   def menu_ids_for_role(role_id) do
