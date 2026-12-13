@@ -172,7 +172,8 @@ defmodule KeystonePhoenix.Auth do
   end
 
   @doc "Returns the active session context represented by an access token."
-  @spec session_context(String.t()) :: {:ok, map()} | {:error, :invalid_token}
+  @spec session_context(String.t()) ::
+          {:ok, map()} | {:error, :invalid_token | :authorization_unavailable}
   def session_context(token) when is_binary(token) do
     with {:ok, claims} <- Token.verify(token, Token.access_type()),
          {:ok, session_id} <- canonical_session_id(claims["sid"]),
@@ -188,6 +189,7 @@ defmodule KeystonePhoenix.Auth do
          amr: claims["amr"]
        }}
     else
+      {:error, :authorization_unavailable} = error -> error
       _ -> {:error, :invalid_token}
     end
   end
@@ -203,7 +205,7 @@ defmodule KeystonePhoenix.Auth do
          access_token_id when is_binary(access_token_id) <- Token.session_access_token_id(claims),
          {:ok, user} <- User.get_user(user_id),
          true <- user.status == 1 and user.permission_version == claims["permission_version"],
-         true <- Session.active_access?(user_id, access_token_id),
+         :ok <- SessionAccess.check_active_access(user_id, access_token_id),
          {:ok, verification} <-
            Mfa.verify_step_up(user_id, challenge_id, client_id, session_id, code, ip_address),
          {:ok, access} <-
@@ -237,6 +239,9 @@ defmodule KeystonePhoenix.Auth do
       {:error, reason} -> {:error, reason}
       _ -> {:error, :invalid_token}
     end
+  rescue
+    _error in [DBConnection.ConnectionError, DBConnection.OwnershipError, Postgrex.Error] ->
+      {:error, :authorization_unavailable}
   end
 
   @doc "Updates a user's MFA requirement and revokes sessions after a policy change."
@@ -433,19 +438,24 @@ defmodule KeystonePhoenix.Auth do
 
   def logout_access(_token), do: :ok
 
-  @spec authenticate_access_token(String.t()) :: {:ok, map()} | {:error, :invalid_token}
+  @spec authenticate_access_token(String.t()) ::
+          {:ok, map()} | {:error, :invalid_token | :authorization_unavailable}
   def authenticate_access_token(token) do
     with {:ok, claims} <- Token.verify(token, Token.access_type()),
          {:ok, user_id} <- parse_user_id(claims["sub"]),
          access_token_id when is_binary(access_token_id) <- Token.session_access_token_id(claims),
          permission_version when is_integer(permission_version) <- claims["permission_version"],
-         true <- Session.active_access?(user_id, access_token_id),
+         :ok <- SessionAccess.check_active_access(user_id, access_token_id),
          {:ok, user} <- User.get_user(user_id),
          true <- user.status == 1 and user.permission_version == permission_version do
       {:ok, user}
     else
+      {:error, :authorization_unavailable} = error -> error
       _ -> {:error, :invalid_token}
     end
+  rescue
+    _error in [DBConnection.ConnectionError, DBConnection.OwnershipError, Postgrex.Error] ->
+      {:error, :authorization_unavailable}
   end
 
   @doc "Builds the frontend-compatible current login user payload."
