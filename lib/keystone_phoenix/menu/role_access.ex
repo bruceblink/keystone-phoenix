@@ -8,10 +8,15 @@ defmodule KeystonePhoenix.Menu.RoleAccess do
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Role.SysRole
   alias KeystonePhoenix.Role.SysRoleMenu
-  alias KeystonePhoenix.User.RoleMembership
+  alias KeystonePhoenix.User.RoleResolution
 
   @doc "返回当前用户可见的启用菜单记录，并按菜单顺序去重。"
-  def menu_rows(user) do
+  def menu_rows(user), do: unwrap!(menu_rows_result(user))
+
+  @doc "保留正常空菜单与授权查询故障的区别。"
+  def menu_rows_result(user), do: read_result(fn -> load_menu_rows(user) end)
+
+  defp load_menu_rows(user) do
     role_ids = active_role_ids(user)
 
     if role_ids == [] do
@@ -29,7 +34,11 @@ defmodule KeystonePhoenix.Menu.RoleAccess do
   end
 
   @doc "返回当前用户全部启用角色的按钮和路由权限并集。"
-  def permissions(user), do: user |> role_ids() |> permissions_for_role_ids()
+  def permissions(user), do: unwrap!(permissions_result(user))
+
+  @doc "返回权限查询结果；存储故障不能变成空权限集合。"
+  def permissions_result(user),
+    do: read_result(fn -> user |> role_ids() |> permissions_for_role_ids() end)
 
   @doc "复用当前请求已读取的角色关联，在权限查询中同时检查角色和权限是否有效。"
   def permissions_for_role_ids([]), do: []
@@ -67,29 +76,28 @@ defmodule KeystonePhoenix.Menu.RoleAccess do
     |> Repo.all()
   end
 
-  defp role_ids(user) when is_map(user) do
-    persisted =
-      case Map.get(user, :user_id, Map.get(user, "userId")) do
-        user_id when is_binary(user_id) -> RoleMembership.list_role_ids_for_user(user_id)
-        _ -> []
-      end
-
-    if persisted == [], do: legacy_role_ids(user), else: persisted
-  rescue
-    _error -> legacy_role_ids(user)
-  end
-
-  defp role_ids(_user), do: []
-
-  defp legacy_role_ids(user) do
-    case Map.get(user, :role_id, Map.get(user, "roleId")) do
-      nil -> List.wrap(Map.get(user, :roles, Map.get(user, "roles")))
-      role_id -> [role_id]
-    end
+  defp role_ids(user) do
+    user
+    |> RoleResolution.resolve!()
     |> Enum.map(&parse_uuid/1)
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()
   end
+
+  defp read_result(fun) do
+    {:ok, fun.()}
+  rescue
+    _error in [
+      RoleResolution.UnavailableError,
+      DBConnection.ConnectionError,
+      DBConnection.OwnershipError,
+      Postgrex.Error
+    ] ->
+      {:error, :authorization_unavailable}
+  end
+
+  defp unwrap!({:ok, rows}), do: rows
+  defp unwrap!({:error, :authorization_unavailable}), do: raise(RoleResolution.UnavailableError)
 
   defp parse_uuid(value) do
     case KeystonePhoenix.Params.parse_uuid(value) do

@@ -26,32 +26,28 @@ defmodule KeystonePhoenixWeb.MenuController do
         do: "menu:manage",
         else: "menu:read"
 
-    case Menu.list_menus(params,
-           authorization: %{principal: conn.assigns.current_user},
-           permission: permission
-         ) do
-      {:ok, rows} ->
-        rows =
-          if permission == "menu:manage",
-            do: rows,
-            else: visible_rows(rows, conn.assigns.current_user)
-
-        json(conn, ApiResponse.ok(ManagementContract.menu_tree(rows)))
-
-      {:error, reason} ->
-        render_error(conn, reason)
+    with {:ok, rows} <-
+           Menu.list_menus(params,
+             authorization: %{principal: conn.assigns.current_user},
+             permission: permission
+           ),
+         {:ok, rows} <- visible_rows(rows, conn.assigns.current_user, permission) do
+      json(conn, ApiResponse.ok(ManagementContract.menu_tree(rows)))
+    else
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
   @doc "Returns the menu dropdown source."
   def dropdown(conn, _params) do
-    case Menu.list_menus(%{"status" => 1}, authorization: %{principal: conn.assigns.current_user}) do
-      {:ok, rows} ->
-        rows = visible_rows(rows, conn.assigns.current_user)
-        json(conn, ApiResponse.ok(Enum.map(rows, &ManagementContract.menu/1)))
-
-      {:error, reason} ->
-        render_error(conn, reason)
+    with {:ok, rows} <-
+           Menu.list_menus(%{"status" => 1},
+             authorization: %{principal: conn.assigns.current_user}
+           ),
+         {:ok, rows} <- visible_rows(rows, conn.assigns.current_user, "menu:read") do
+      json(conn, ApiResponse.ok(Enum.map(rows, &ManagementContract.menu/1)))
+    else
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
@@ -80,13 +76,13 @@ defmodule KeystonePhoenixWeb.MenuController do
 
   def roles(conn, _params), do: render_error(conn, :not_found)
 
-  defp visible_rows(rows, user) do
-    allowed_ids =
-      user
-      |> Menu.menus_for_user()
-      |> MapSet.new(&(&1["menuId"] || &1["id"]))
+  defp visible_rows(rows, _user, "menu:manage"), do: {:ok, rows}
 
-    Enum.filter(rows, &MapSet.member?(allowed_ids, &1["menuId"] || &1["id"]))
+  defp visible_rows(rows, user, _permission) do
+    with {:ok, menus} <- Menu.menus_for_user_result(user) do
+      allowed_ids = MapSet.new(menus, &(&1["menuId"] || &1["id"]))
+      {:ok, Enum.filter(rows, &MapSet.member?(allowed_ids, &1["menuId"] || &1["id"]))}
+    end
   end
 
   @doc "Creates a menu or button permission."
@@ -149,6 +145,12 @@ defmodule KeystonePhoenixWeb.MenuController do
       :ok -> json(conn, ApiResponse.ok(%{"deleted" => true}))
       {:error, reason} -> render_error(conn, reason)
     end
+  end
+
+  defp render_error(conn, :authorization_unavailable) do
+    conn
+    |> put_status(:service_unavailable)
+    |> json(ApiResponse.error(:authorization_unavailable, "授权服务暂不可用"))
   end
 
   defp render_error(conn, :not_found) do

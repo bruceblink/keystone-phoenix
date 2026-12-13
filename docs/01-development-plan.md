@@ -155,7 +155,11 @@ S1.3 第四个切片（PR #37 已合并并通过主线验收）：系统管理�
 
 S1.3 第四个切片验收补记：[PR #37](https://github.com/bruceblink/keystone-phoenix/pull/37) 已通过完整 [CI 49067110196](https://github.com/bruceblink/keystone-phoenix/actions/runs/49067110196)，611 项默认测试、220 项集成测试通过，覆盖率 64.80%；Rebase 合并至 5a5f3de2b3756bdfe27c03e45b95d1560511a43b，源分支已删除。[主线 CI 49069712705](https://github.com/bruceblink/keystone-phoenix/actions/runs/49069712705) 测试及 Fly.io 部署通过，覆盖率 64.77%。管理员交接等剩余边界另行验收。
 
-S1.4 首个切片（待精确提交完整 CI）：共享 RoleResolution 区分成功读取空关联与查询失败；Principal 保留关联故障状态，权限快照、旧角色兼容、权限缓存及资源范围检查不能覆盖该状态。领域授权与资源范围入口保留 authorization_unavailable 语义。测试包括正常空关联、非空关联优先、显式不可用主体以及未取得 SQL Sandbox 连接导致的真实 DBConnection 所有权错误。后者不等同于生产 PostgreSQL 查询错误注入；仍需完成菜单、API Key、认证入口和其他错误传播边界，S1.4 不提前关闭。
+S1.4 首个切片（PR #38 已合并，主线复验以实际结果为准）：共享 RoleResolution 区分成功读取空关联与查询失败；Principal 保留关联故障状态，权限快照、旧角色兼容、权限缓存及资源范围检查不能覆盖该状态。领域授权与资源范围入口保留 authorization_unavailable 语义。测试包括正常空关联、非空关联优先、显式不可用主体以及未取得 SQL Sandbox 连接导致的真实 DBConnection 所有权错误。后者不等同于生产 PostgreSQL 查询错误注入；仍需完成菜单、API Key、认证入口和其他错误传播边界，S1.4 不提前关闭。
+
+S1.4 首个切片验收补记：[PR #38](https://github.com/bruceblink/keystone-phoenix/pull/38) 精确提交 d3c9158357a1e115191bd82b5c401742d8859652 的 [CI 49084963194](https://github.com/bruceblink/keystone-phoenix/actions/runs/49084963194) 完整通过，614 项默认、220 项集成测试成功，覆盖率 64.80%；本地完整测试结果一致，覆盖率 64.81%。Rebase 合并至 c8b99491060375a0136f1d9b77d44295eea9559b，源分支已删除。[主线 CI 49085623329](https://github.com/bruceblink/keystone-phoenix/actions/runs/49085623329) 以实际结果为准。
+
+S1.4 第二个切片（实现，待精确提交完整验收）：菜单读取和权限并集复用 RoleResolution，保留规范 Principal 的查询结果；读取失败返回 authorization_unavailable，兼容列表调用方抛出类型化错误而非空列表。菜单过滤入口返回 503；API Key 签发、轮换的事务边界将数据库连接及授权读取异常映射为不可用，认证故障不会作为无效凭据计数，HTTP 返回 503。19 项领域专项、15 项 HTTP 集成专项及 5 项 JavaScript 测试已通过。新增测试使用实际 SQL Sandbox 连接所有权错误和显式故障主体，不能替代事务中途的 PostgreSQL 故障注入及恢复矩阵。Bearer、登录和 LiveView 的其他错误传播仍待收敛，S1.4 不提前关闭。
 
 退出门禁：无角色分配权限主体不能改变关联；REST、LiveView、领域服务受限主体的数据范围一致；正向授权、非法输入、存储故障、批量回滚均有真实回归。
 
