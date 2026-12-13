@@ -4,7 +4,6 @@ defmodule KeystonePhoenix.Department do
   import Ecto.Query
 
   alias KeystonePhoenix.Audit
-  alias KeystonePhoenix.Authz
   alias KeystonePhoenix.Authz.QueryScope
   alias KeystonePhoenix.Department.Authorization
   alias KeystonePhoenix.Department.SysDept
@@ -70,10 +69,7 @@ defmodule KeystonePhoenix.Department do
             where: d.dept_id == ^id and d.deleted == false
           )
 
-        case query |> Authz.scope_departments(actor) |> Repo.one() do
-          nil -> {:error, :not_found}
-          dept -> {:ok, dept}
-        end
+        QueryScope.one(query, actor, &QueryScope.departments/2)
 
       :error ->
         {:error, :not_found}

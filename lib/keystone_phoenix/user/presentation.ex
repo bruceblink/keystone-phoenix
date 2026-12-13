@@ -1,6 +1,7 @@
 defmodule KeystonePhoenix.User.Presentation do
   @moduledoc "用户 DTO 映射和关联名称加载。"
 
+  alias KeystonePhoenix.Authz.QueryScope
   alias KeystonePhoenix.Department
   alias KeystonePhoenix.Post
   alias KeystonePhoenix.Role
@@ -34,6 +35,16 @@ defmodule KeystonePhoenix.User.Presentation do
   @doc "加载单个用户的关联名称。"
   def user_to_map_with_relations(user, actor \\ nil),
     do: user |> List.wrap() |> user_maps(actor) |> List.first() || user_to_map(user)
+
+  @doc "Reads a scoped detail projection without hiding policy or storage failures."
+  def scoped_detail(user, actor) when is_map(actor) do
+    QueryScope.read(fn ->
+      [detail] = user_maps_scoped([user], actor)
+      {:ok, detail}
+    end)
+  end
+
+  def scoped_detail(_user, _actor), do: {:error, :authorization_required}
 
   @doc "映射单个用户的稳定字段。"
   def user_to_map(user), do: user_to_map(user, @empty_relation_names)

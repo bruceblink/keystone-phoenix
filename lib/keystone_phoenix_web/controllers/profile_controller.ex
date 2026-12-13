@@ -137,7 +137,7 @@ defmodule KeystonePhoenixWeb.ProfileController do
           render_error(conn, changeset)
       end
     else
-      {:error, :not_found} -> render_error(conn, :not_found)
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
@@ -174,6 +174,14 @@ defmodule KeystonePhoenixWeb.ProfileController do
     conn
     |> put_status(:unprocessable_entity)
     |> json(ApiResponse.error(:password_same_as_current, "新密码不能与当前密码相同"))
+  end
+
+  defp render_error(conn, :authorization_unavailable), do: render_error(conn, :unavailable)
+
+  defp render_error(conn, :service_unavailable) do
+    conn
+    |> put_status(:service_unavailable)
+    |> json(ApiResponse.error(:service_unavailable, "数据读取暂不可用"))
   end
 
   defp render_error(conn, :unavailable) do
