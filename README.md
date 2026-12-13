@@ -12,6 +12,7 @@ Keystone Phoenix 是 Keystone 的后端实现，提供统一的 REST API、内�
 - **当前主线：** 正在推进 v1.1.7 目标。系统管理员保护、会话存储和目标范围故障分类、用户/部门/角色分配领域授权已合并；S1.3、S1.4 尚未整体关闭，后续继续收敛列表、权限快照、其他授权入口及实际事务中途故障。
 - **开发验收：** [PR #43 CI 49101032382](https://github.com/bruceblink/keystone-phoenix/actions/runs/49101032382) 通过 633 项默认测试和 220 项集成测试，默认覆盖率 65.00%；已合并。[前序主线 CI 49098469975](https://github.com/bruceblink/keystone-phoenix/actions/runs/49098469975) 重跑测试和 Fly.io 部署成功；[当前主线 CI 49101769037](https://github.com/bruceblink/keystone-phoenix/actions/runs/49101769037) 以实际结果为准。
 - **发行边界：** 应用源码版本见 [mix.exs](mix.exs)，实际稳定版本以 GitHub Release 和对应镜像摘要为准。主线新增修复不属于已经发布的 v1.1.6。
+- **依赖维护候选：** [Issue #45](https://github.com/bruceblink/keystone-phoenix/issues/45) 将 Passkey 改为直接使用 Wax，已有数据库结构兼容且 Hex 审计恢复；完整 CI 尚待验收。
 
 详细证据见 [v1.1.6 发行说明](docs/14-release-v1.1.6.md) 和 [开发计划](docs/01-development-plan.md)。发行已完成与独立签名复验是不同的验收状态。
 

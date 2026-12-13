@@ -2,7 +2,7 @@ defmodule KeystonePhoenixWeb.PasskeyController do
   use KeystonePhoenixWeb, :controller
 
   alias KeystonePhoenix.Auth
-  alias KeystonePhoenix.Auth.Passkey.{Accounts, Challenge, Config}
+  alias KeystonePhoenix.Auth.Passkey.{Accounts, Ceremony, Challenge, Config, Credentials}
   alias KeystonePhoenix.Log
   alias KeystonePhoenixWeb.ApiResponse
 
@@ -14,7 +14,7 @@ defmodule KeystonePhoenixWeb.PasskeyController do
     with {:ok, config} <- Config.validate(),
          {:ok, account} <- Accounts.for_user(conn.assigns.current_user),
          challenge <-
-           Ithibati.Identity.Passkeys.registration_challenge(
+           Ceremony.registration_challenge(
              config[:rp_id],
              config[:origin],
              user_verification: config[:user_verification],
@@ -23,16 +23,14 @@ defmodule KeystonePhoenixWeb.PasskeyController do
          {:ok, challenge_id} <- Challenge.issue(challenge) do
       conn
       |> put_session(@registration_key, %{
-        "challenge" => Ithibati.Identity.Passkeys.retain_challenge(challenge),
+        "challenge" => Ceremony.retain_challenge(challenge),
         "accountId" => account.id
       })
       |> json(
         ApiResponse.ok(%{
           "challengeId" => challenge_id,
           "options" =>
-            Ithibati.Identity.Passkeys.registration_options(challenge, account,
-              rp_name: config[:rp_name]
-            )
+            Ceremony.registration_options(challenge, account, rp_name: config[:rp_name])
         })
       )
     else
@@ -50,7 +48,7 @@ defmodule KeystonePhoenixWeb.PasskeyController do
          {:ok, retained, account_id} <- pending_challenge(pending, challenge_id, :attestation),
          :ok <- Challenge.consume(retained),
          :ok <- same_account?(account_id, conn.assigns.current_user),
-         challenge <- restore(retained, config),
+         {:ok, challenge} <- Ceremony.restore_challenge(retained, config),
          {:ok, key_attrs} <- safe_verify_registration(credential, challenge),
          {:ok, account} <- Accounts.by_id(account_id),
          {:ok, _key} <- add_key(account, key_attrs, params["label"]) do
@@ -73,12 +71,12 @@ defmodule KeystonePhoenixWeb.PasskeyController do
          {:ok, challenge_id} <- Challenge.issue(challenge) do
       conn
       |> put_session(@authentication_key, %{
-        "challenge" => Ithibati.Identity.Passkeys.retain_challenge(challenge)
+        "challenge" => Ceremony.retain_challenge(challenge)
       })
       |> json(
         ApiResponse.ok(%{
           "challengeId" => challenge_id,
-          "options" => Ithibati.Identity.Passkeys.authentication_options(challenge)
+          "options" => Ceremony.authentication_options(challenge)
         })
       )
     else
@@ -95,7 +93,7 @@ defmodule KeystonePhoenixWeb.PasskeyController do
     with {:ok, config} <- Config.validate(),
          {:ok, retained, _account_id} <- pending_challenge(pending, challenge_id, :authentication),
          :ok <- Challenge.consume(retained),
-         challenge <- restore(retained, config),
+         {:ok, challenge} <- Ceremony.restore_challenge(retained, config),
          {:ok, account} <- safe_verify_authentication(credential, challenge),
          {:ok, user} <- Accounts.local_user(account),
          {:ok, tokens} <- Auth.login_passkey_user(user.user_id, "passkey") do
@@ -112,7 +110,7 @@ defmodule KeystonePhoenixWeb.PasskeyController do
   def authentication(conn, _params), do: render_error(conn, :validation_failed)
 
   defp safe_authentication_challenge(config) do
-    case Ithibati.Identity.Passkeys.authentication_challenge(
+    case Ceremony.authentication_challenge(
            config[:rp_id],
            config[:origin],
            user_verification: config[:user_verification],
@@ -126,7 +124,7 @@ defmodule KeystonePhoenixWeb.PasskeyController do
   end
 
   defp safe_verify_registration(credential, challenge) do
-    case Ithibati.Identity.Passkeys.verify_registration(credential, challenge) do
+    case Ceremony.verify_registration(credential, challenge) do
       {:ok, attrs} -> {:ok, attrs}
       {:error, _reason} -> {:error, :invalid_credential}
     end
@@ -135,34 +133,23 @@ defmodule KeystonePhoenixWeb.PasskeyController do
   end
 
   defp safe_verify_authentication(credential, challenge) do
-    case Ithibati.Identity.Passkeys.verify_authentication(credential, challenge) do
+    case Ceremony.verify_authentication(credential, challenge) do
       {:ok, account} -> {:ok, account}
+      {:error, :passkey_unavailable} = error -> error
       {:error, _reason} -> {:error, :invalid_credential}
     end
   rescue
     _ -> {:error, :invalid_credential}
   end
 
-  defp add_key(account, attrs, label),
-    do:
-      Ithibati.Identity.Passkeys.add_key(
-        account,
-        Ithibati.Identity.Passkeys.key_attrs(attrs, label)
-      )
+  defp add_key(account, attrs, label), do: Credentials.add(account, attrs, label)
 
   defp same_account?(account_id, user) do
     case Accounts.for_user(user) do
       {:ok, %{id: ^account_id}} -> :ok
+      {:error, :passkey_unavailable} = error -> error
       _ -> {:error, :permission_denied}
     end
-  end
-
-  defp restore(retained, config) do
-    Ithibati.Identity.Passkeys.restore_challenge(
-      Map.take(retained, [:type, :bytes, :issued_at, :rp_id, :origin]),
-      user_verification: config[:user_verification],
-      seconds: Config.challenge_ttl_seconds(config)
-    )
   end
 
   defp take_session(conn, key) do
@@ -172,7 +159,7 @@ defmodule KeystonePhoenixWeb.PasskeyController do
 
   defp pending_challenge(%{"challenge" => retained} = pending, challenge_id, type)
        when is_map(retained) do
-    if retained.type == type and Challenge.id(retained) == challenge_id do
+    if Map.get(retained, :type) == type and Challenge.id(retained) == challenge_id do
       {:ok, retained, pending["accountId"]}
     else
       {:error, :passkey_challenge_invalid}

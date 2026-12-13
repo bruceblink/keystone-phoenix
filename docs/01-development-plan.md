@@ -177,9 +177,11 @@ S1.4 第五个切片验收补记：[PR #42](https://github.com/bruceblink/keysto
 
 S1.4 第六个切片（PR #43 已通过完整 CI 并合并，主线复验待核验）：用户写入权限、角色变更权限及目标范围检查、部门写入范围检查、角色分配的目标范围检查改用结构化决策，保留原有明确角色分配权限不足及其他拒绝语义；用户与部门 HTTP 写入错误映射明确区分 403 与 503，通用 LiveView 反馈保留 authorization_unavailable 稳定错误码。新增 5 项领域故障及拒绝回归，其中角色分配回归通过成功资源范围读取后释放当前测试进程的 SQL Sandbox 连接，结合查询遥测证明下游目标读取失败；正向对照通过，不修改生产数据、表结构、权限或共享池配置。61 项领域及反馈专项、33 项 HTTP 集成专项、5 项 JavaScript 测试通过；严格编译、格式、安全审计、600 行源码门禁通过。完整精确提交 CI 与前序主线重跑均已通过。本人资料写入兼容策略、角色元数据授权、LiveView 前置布尔守卫、列表及权限快照查询的故障传播与实际 PostgreSQL 事务中途故障恢复仍需独立验收；不提前关闭 S1.4。
 
-S1.4 第六个切片验收补记：[PR #43](https://github.com/bruceblink/keystone-phoenix/pull/43) 的 [CI 49101032382](https://github.com/bruceblink/keystone-phoenix/actions/runs/49101032382) 与本地完整测试均通过，633 项默认测试、220 项集成测试，覆盖率 65.00%。Rebase 合并至 a87bfc0ceb8a13bd744966a3847013d0176affe6，源分支已删除。[主线 CI 49101769037](https://github.com/bruceblink/keystone-phoenix/actions/runs/49101769037) 待复验。
+S1.4 第六个切片验收补记：[PR #43](https://github.com/bruceblink/keystone-phoenix/pull/43) 的 [CI 49101032382](https://github.com/bruceblink/keystone-phoenix/actions/runs/49101032382) 与本地完整测试均通过，633 项默认测试、220 项集成测试，覆盖率 65.00%。Rebase 合并至 a87bfc0ceb8a13bd744966a3847013d0176affe6，源分支已删除。[主线 CI 49101769037](https://github.com/bruceblink/keystone-phoenix/actions/runs/49101769037) 测试及 Fly.io 部署通过。
 
-CI 治理独立候选：基于实际日志审计，CI 49097707987 测试任务约 7 分 19 秒，默认测试和集成测试主体耗时分别为 158.1 秒和 234.3 秒；CI 49098469975 首次运行默认测试耗时 760.6 秒，约 20 分钟任务上限附近取消，重跑完成约 6 分 36 秒。不能将超时附近取消直接归因于并发策略，也不能通过跳过测试降低耗时。优化将 PR 限定到 main、按构建和测试输入过滤、精确稳定 Tag 触发、仅 PR 可取消旧运行，按前后 Git 树分类 Fly.io 部署并在未知情况保守部署；复用严格编译产物，部署只获取当前提交，删除独立版本输出。保留全部既有测试、覆盖率、锁文件、安全、签名及发行门禁。部署范围脚本通过独立 Git 仓库回归，actionlint v1.7.12 检查通过；最终候选完整测试、远端执行和主线实际部署仍待验收。具体规则见 [Release 发布规范](release-policy.md)。
+CI 治理第一轮（PR #44 已合并）：基于实际日志审计，CI 49097707987 测试任务约 7 分 19 秒，默认测试和集成测试主体耗时分别为 158.1 秒和 234.3 秒；CI 49098469975 首次运行默认测试耗时 760.6 秒，约 20 分钟任务上限附近取消，重跑完成约 6 分 36 秒。不能将超时附近取消直接归因于并发策略，也不能通过跳过测试降低耗时。优化将 PR 限定到 main、按构建和测试输入过滤、精确稳定 Tag 触发、仅 PR 可取消旧运行，按前后 Git 树分类 Fly.io 部署并在未知情况保守部署；复用严格编译产物，部署只获取当前提交，删除独立版本输出。保留全部既有测试、覆盖率、锁文件、安全、签名及发行门禁。部署范围脚本通过独立 Git 仓库回归，actionlint v1.7.12 检查通过；最终候选 [CI 49102361558](https://github.com/bruceblink/keystone-phoenix/actions/runs/49102361558) 与 [主线 CI 49103067606](https://github.com/bruceblink/keystone-phoenix/actions/runs/49103067606) 均通过 633 项默认及 220 项集成测试，主线覆盖率 65.01%，Fly.io 部署成功。第二轮 CI 优化 PR #46 保持 Draft，依赖退役阻塞按 Issue #45 独立处理。具体规则见 [Release 发布规范](release-policy.md)。
+
+依赖维护独立切片：[Issue #45](https://github.com/bruceblink/keystone-phoenix/issues/45)；2026-12-13T12:29:52Z Hex 标记 ithibati 0.11.0 停止维护。直接依赖已有 wax_ 0.7.0，仅删除 ithibati 锁条目；Hex 审计通过。账户、凭据和 Challenge 使用本地 Ecto 模型，WebAuthn 注册与签名验证仍调用 Wax。历史迁移固化等价 PostgreSQL DDL；已有与新建测试数据库的 7 张表、34 个字段、17 个索引、42 个约束一致；两套数据库 Passkey 专项 10 项默认和 1 项 HTTP 集成均通过，包含新注册、已有格式凭据真实签名登录、错误签名、Origin、Challenge、账户句柄、重复凭据及登录 Challenge 重放。保留现有会话策略，不删除旧数据；生产数据库及真实浏览器/硬件 Passkey 未执行。本切片待完整 CI 验收，不提前解除 PR #46 的合并门禁。详见 [Passkey 依赖迁移记录](15-passkey-dependency-migration.md)。
 
 退出门禁：无角色分配权限主体不能改变关联；REST、LiveView、领域服务受限主体的数据范围一致；正向授权、非法输入、存储故障、批量回滚均有真实回归。
 
@@ -605,7 +607,7 @@ Native 和 Phoenix 的同一份 admin-web 已通过 Chrome CDP 页面验收：�
 - 登录与操作日志、定时任务、运行监控和 LiveView 管理页面。
 - Redis 移除、ETS 临时数据、运行时指标、组合索引、测试工作流和 release 镜像构建工作流。
 - OIDC Authorization Code + PKCE：服务端保存短期 state、nonce 和 verifier；回调校验 JWKS、RS256、issuer、audience、`azp`、nonce、时间窗口和完整 issuer/subject 映射。
-- Passkey：Ithibati/Wax 校验注册与认证数据，数据库保存账户映射、凭据、公钥和签名计数器；注册按账号 MFA 策略检查，登录签发 AAL2 会话，challenge 单次消费并定期清理。
+- Passkey：Wax 校验注册与认证数据，数据库保存账户映射、凭据、公钥、最后使用时间和 challenge 摘要；原 Ithibati schema 未保存签名计数器，计数器策略尚待独立验收。注册按账号 MFA 策略检查，登录沿用 AAL2 会话契约，challenge 单次消费并定期清理。
 
 2026-11-14 服务层授权切片：`40e8a37` 将岗位列表、详情、创建、更新和删除接入显式授权上下文；`5f2b898` 将菜单和配置的查询、写入及缓存刷新接入同一边界；`4a939ee` 将字典类型、字典数据和公告的查询、写入及缓存刷新接入同一边界；`6973751` 将任务、任务日志、登录日志和操作日志的查询、导出、执行、取消及删除接入同一边界；`0e8c0b8` 将会话和文件操作接入同一边界；`8736c1a` 将 API Key 签发、列表、轮换和撤销接入同一边界；`68d693f` 为公告和任务增加真实 owner 字段、`OWNER` 查询过滤和混合删除回滚；`b60a7fe` 将角色、岗位、登录日志和操作日志的列表、详情及导出查询接入授权上下文；`6d537f4` 将角色写操作、角色用户批量分配和菜单元数据读取接入同一边界。用户、部门、个人资料、公告和任务使用实际主体关系；角色、岗位、菜单、配置、字典、审计、会话等全局资源要求 `ALL` 或 `TENANT`，不虚构不存在的 owner/member 关系。全部本地批量和导出入口已有 HTTP 回归；多节点和生产数据恢复仍属于外部运维验收。
 
