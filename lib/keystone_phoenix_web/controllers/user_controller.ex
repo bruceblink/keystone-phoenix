@@ -92,8 +92,10 @@ defmodule KeystonePhoenixWeb.UserController do
 
   @doc "Returns a paginated list of users."
   def list(conn, params) do
-    page = User.list_users(NativeContract.user_filter_params(params), conn.assigns.current_user)
-    json(conn, ApiResponse.ok(NativeContract.users_page(page, params)))
+    case User.list_users(NativeContract.user_filter_params(params), conn.assigns.current_user) do
+      %{} = page -> json(conn, ApiResponse.ok(NativeContract.users_page(page, params)))
+      {:error, reason} -> render_error(conn, reason)
+    end
   end
 
   @doc "Returns a user without exposing its password."
@@ -398,6 +400,12 @@ defmodule KeystonePhoenixWeb.UserController do
 
   defp render_error(conn, :data_scope_denied) do
     conn |> put_status(:forbidden) |> json(ApiResponse.error(:data_scope_denied, "没有数据权限"))
+  end
+
+  defp render_error(conn, :service_unavailable) do
+    conn
+    |> put_status(:service_unavailable)
+    |> json(ApiResponse.error(:service_unavailable, "数据读取暂不可用"))
   end
 
   defp render_error(conn, :authorization_unavailable) do

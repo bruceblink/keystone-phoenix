@@ -13,6 +13,7 @@ defmodule KeystonePhoenix.User do
   alias KeystonePhoenix.Department
   alias KeystonePhoenix.Post
   alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.{Principal, QueryScope}
   alias KeystonePhoenix.Pagination
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.Role
@@ -44,16 +45,19 @@ defmodule KeystonePhoenix.User do
   end
 
   @doc "Lists only users in the authenticated actor's data scope."
-  @spec list_users(map(), map()) :: %{rows: list(), total: non_neg_integer()}
+  @spec list_users(map(), map()) :: %{rows: list(), total: non_neg_integer()} | {:error, atom()}
   def list_users(params, actor) do
-    params |> users_query() |> Authz.scope_query(actor) |> page_query(params, actor)
+    QueryScope.read(fn ->
+      subject = Principal.from_user(actor)
+      params |> users_query() |> QueryScope.users(subject) |> page_query(params, subject)
+    end)
   end
 
   @doc "Checks the exact export permission before each scoped page is read."
   def list_users_for_export(params, actor) when is_map(params) and is_map(actor) do
-    with :ok <- Authz.authorize(actor, "user:export") do
-      {:ok, list_users(params, actor)}
-    end
+    with :ok <- Authz.authorize(actor, "user:export"),
+         %{} = page <- list_users(params, actor),
+         do: {:ok, page}
   end
 
   def list_users_for_export(_params, _actor), do: {:error, :authorization_required}
@@ -111,19 +115,24 @@ defmodule KeystonePhoenix.User do
   def list_users_by_ids(ids), do: list_users_by_ids(ids, nil)
 
   @doc "Loads referenced users within the actor scope; nil is reserved for internal projections."
-  def list_users_by_ids(ids, actor) when is_list(ids) do
+  def list_users_by_ids(ids, actor), do: referenced_users(ids, actor, &Authz.scope_query/2)
+
+  @doc "Strict projection of referenced users for scoped lists."
+  def list_users_by_ids_scoped(ids, actor), do: referenced_users(ids, actor, &QueryScope.users/2)
+
+  defp referenced_users(ids, actor, scope) when is_list(ids) do
     ids = ids |> Enum.map(&parse_uuid/1) |> Enum.reject(&is_nil/1) |> Enum.uniq()
 
     if ids == [] do
       []
     else
       query = from(u in SysUser, where: u.deleted == false and u.user_id in ^ids)
-      query = if is_nil(actor), do: query, else: Authz.scope_query(query, actor)
+      query = if is_nil(actor), do: query, else: scope.(query, actor)
       Repo.all(query)
     end
   end
 
-  def list_users_by_ids(_ids, _actor), do: []
+  defp referenced_users(_ids, _actor, _scope), do: []
 
   @spec get_user_by_username(String.t()) :: {:ok, SysUser.t()} | {:error, :not_found}
   def get_user_by_username(username) when is_binary(username) do
@@ -549,7 +558,8 @@ defmodule KeystonePhoenix.User do
 
   defp page_query(query, params, actor \\ nil) do
     paged = Pagination.page_rows(query, params, :user_id)
-    %{paged | rows: Presentation.user_maps(paged.rows, actor)}
+
+    %{paged | rows: Presentation.user_maps_scoped(paged.rows, actor)}
   end
 
   defp filter_integer(query, _field, nil), do: query

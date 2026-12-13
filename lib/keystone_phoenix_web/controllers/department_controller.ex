@@ -20,21 +20,18 @@ defmodule KeystonePhoenixWeb.DepartmentController do
 
   @doc "Returns departments in display order."
   def list(conn, params) do
-    data =
-      Department.list_depts(params, conn.assigns.current_user)
-      |> Enum.map(&ManagementContract.department/1)
-
-    json(conn, ApiResponse.ok(data))
+    render_list(conn, Department.list_depts(params, conn.assigns.current_user))
   end
 
   @doc "Returns the department dropdown source."
   def dropdown(conn, _params) do
-    data =
-      Department.list_depts(%{}, conn.assigns.current_user)
-      |> Enum.map(&ManagementContract.department/1)
-
-    json(conn, ApiResponse.ok(data))
+    render_list(conn, Department.list_depts(%{}, conn.assigns.current_user))
   end
+
+  defp render_list(conn, {:error, reason}), do: render_error(conn, reason)
+
+  defp render_list(conn, rows),
+    do: json(conn, ApiResponse.ok(Enum.map(rows, &ManagementContract.department/1)))
 
   @doc "Creates a department."
   def create(conn, params) do
@@ -86,6 +83,12 @@ defmodule KeystonePhoenixWeb.DepartmentController do
 
   defp render_error(conn, :data_scope_denied) do
     conn |> put_status(:forbidden) |> json(ApiResponse.error(:data_scope_denied, "没有数据权限"))
+  end
+
+  defp render_error(conn, :service_unavailable) do
+    conn
+    |> put_status(:service_unavailable)
+    |> json(ApiResponse.error(:service_unavailable, "数据读取暂不可用"))
   end
 
   defp render_error(conn, :authorization_unavailable) do

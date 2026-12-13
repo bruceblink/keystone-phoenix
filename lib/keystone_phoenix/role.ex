@@ -7,7 +7,7 @@ defmodule KeystonePhoenix.Role do
   alias KeystonePhoenix.Params
   alias KeystonePhoenix.Pagination
   alias KeystonePhoenix.Repo
-  alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.{Principal, QueryScope}
   alias KeystonePhoenix.Authz.PolicyCache
   alias KeystonePhoenix.Menu.SysMenu
   alias KeystonePhoenix.Role.{SysRole, SysRoleMenu, SystemRoleProtection}
@@ -301,14 +301,14 @@ defmodule KeystonePhoenix.Role do
   def list_allocated_users(role_id, params \\ %{}, actor \\ nil) do
     case parse_uuid(role_id) do
       nil -> %{total: 0, rows: []}
-      role_id -> list_role_users(role_id, params, :allocated, actor)
+      role_id -> QueryScope.read(fn -> list_role_users(role_id, params, :allocated, actor) end)
     end
   end
 
   def list_unallocated_users(role_id, params \\ %{}, actor \\ nil) do
     case parse_uuid(role_id) do
       nil -> %{total: 0, rows: []}
-      role_id -> list_role_users(role_id, params, :unallocated, actor)
+      role_id -> QueryScope.read(fn -> list_role_users(role_id, params, :unallocated, actor) end)
     end
   end
 
@@ -452,7 +452,8 @@ defmodule KeystonePhoenix.Role do
         :unallocated -> where(query, [_user, membership], is_nil(membership.user_id))
       end
 
-    query = Authz.scope_query(query, actor || %{})
+    subject = Principal.from_user(actor || %{})
+    query = QueryScope.users(query, subject)
 
     query =
       query
@@ -465,7 +466,7 @@ defmodule KeystonePhoenix.Role do
       # 默认模式保持旧用户映射；控制器继续将结果转换成完整 ID 数组。
       query
       |> Pagination.page_rows(params, :user_id)
-      |> Map.update!(:rows, &User.user_maps(&1, actor || %{}))
+      |> Map.update!(:rows, &User.Presentation.user_maps_scoped(&1, subject))
     end
   end
 

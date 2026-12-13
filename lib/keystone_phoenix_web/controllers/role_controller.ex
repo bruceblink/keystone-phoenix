@@ -437,6 +437,12 @@ defmodule KeystonePhoenixWeb.RoleController do
     conn |> put_status(:forbidden) |> json(ApiResponse.error(:data_scope_denied, "没有数据权限"))
   end
 
+  defp render_error(conn, :service_unavailable) do
+    conn
+    |> put_status(:service_unavailable)
+    |> json(ApiResponse.error(:service_unavailable, "数据读取暂不可用"))
+  end
+
   defp render_error(conn, :authorization_unavailable) do
     conn
     |> put_status(:service_unavailable)
