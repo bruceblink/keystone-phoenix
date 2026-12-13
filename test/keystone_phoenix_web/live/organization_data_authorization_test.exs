@@ -1,6 +1,7 @@
 defmodule KeystonePhoenixWeb.Live.OrganizationDataAuthorizationTest do
   use ExUnit.Case, async: true
 
+  alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenixWeb.Live.AdminPages.OrganizationData
   alias KeystonePhoenixWeb.Live.AdminSupport
 
@@ -50,9 +51,22 @@ defmodule KeystonePhoenixWeb.Live.OrganizationDataAuthorizationTest do
   end
 
   test "department loader requires the department read permission" do
+    # This case has no SQL Sandbox checkout. A completed role lookup isolates
+    # the permission denial; an unresolved raw actor must retain storage failure.
+    id = "00000000-0000-7000-8000-000000000001"
+
     assert {:error, :permission_denied} =
+             OrganizationData.load_depts_result(%Principal{
+               subject_id: id,
+               scope_subject_id: id,
+               role_lookup: :ok,
+               permissions: [],
+               data_scope: "ALL"
+             })
+
+    assert {:error, :authorization_unavailable} =
              OrganizationData.load_depts_result(%{
-               user_id: "00000000-0000-7000-8000-000000000001",
+               user_id: id,
                permissions: [],
                data_scope: "ALL"
              })
