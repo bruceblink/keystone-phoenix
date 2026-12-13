@@ -21,10 +21,9 @@ defmodule KeystonePhoenix.Authz.Command do
       when is_list(options) and is_binary(permission) and is_map(context) do
     with {:ok, principal} <- principal(options),
          :ok <- Authz.authorize(principal, permission),
-         true <- Authz.resource_scope_allowed?(principal, resource, context) do
+         :ok <- ResourceScope.authorize(principal, resource, context) do
       :ok
     else
-      false -> {:error, :data_scope_denied}
       {:error, reason} -> {:error, reason}
     end
   end

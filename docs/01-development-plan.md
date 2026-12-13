@@ -151,7 +151,11 @@ S1.3 第三个切片（PR #36 已合并，待合并后主线验收）：常规�
 
 S1.3 第三个切片验收补记：[PR #36](https://github.com/bruceblink/keystone-phoenix/pull/36) 精确 head dbad4335871285583b1bdb933f371a36a1d3d5b0 的 [CI 49065392629](https://github.com/bruceblink/keystone-phoenix/actions/runs/49065392629) 完整成功：608 项默认测试、218 项集成测试、64.61% 覆盖率，本地完整测试结果一致。Rebase 合并至 b438fb09c7d6beed2fb85007e86351d57f9a385b，源分支已删除。[主线 CI 49066717437](https://github.com/bruceblink/keystone-phoenix/actions/runs/49066717437) 以实际结果为准。
 
-S1.3 第四个切片（实现，待完整验收）：系统管理员角色由种子数据稳定 UUID 或历史 admin 编码识别，常规写命令不得改变为普通编码、停用系统管理员角色或创建/重命名普通角色占用保留 admin 编码。允许恢复已异常的系统角色编码和状态，允许普通显示字段更新；角色更新和删除在事务中重新锁定当前记录，数据范围更新复用保护，状态更新不重写菜单关联。既有角色权限、数据范围和管理员授予/交接策略仍保留，完整治理继续由后续阶段验收；不宣称防止所有管理员失权情形。
+S1.3 第四个切片（PR #37 已合并并通过主线验收）：系统管理员角色由种子数据稳定 UUID 或历史 admin 编码识别，常规写命令不得改变为普通编码、停用系统管理员角色或创建/重命名普通角色占用保留 admin 编码。允许恢复已异常的系统角色编码和状态，允许普通显示字段更新；角色更新和删除在事务中重新锁定当前记录，数据范围更新复用保护，状态更新不重写菜单关联。既有角色权限、数据范围和管理员授予/交接策略仍保留，完整治理继续由后续阶段验收；不宣称防止所有管理员失权情形。
+
+S1.3 第四个切片验收补记：[PR #37](https://github.com/bruceblink/keystone-phoenix/pull/37) 已通过完整 [CI 49067110196](https://github.com/bruceblink/keystone-phoenix/actions/runs/49067110196)，611 项默认测试、220 项集成测试通过，覆盖率 64.80%；Rebase 合并至 5a5f3de2b3756bdfe27c03e45b95d1560511a43b，源分支已删除。[主线 CI 49069712705](https://github.com/bruceblink/keystone-phoenix/actions/runs/49069712705) 测试及 Fly.io 部署通过，覆盖率 64.77%。管理员交接等剩余边界另行验收。
+
+S1.4 首个切片（待精确提交完整 CI）：共享 RoleResolution 区分成功读取空关联与查询失败；Principal 保留关联故障状态，权限快照、旧角色兼容、权限缓存及资源范围检查不能覆盖该状态。领域授权与资源范围入口保留 authorization_unavailable 语义。测试包括正常空关联、非空关联优先、显式不可用主体以及未取得 SQL Sandbox 连接导致的真实 DBConnection 所有权错误。后者不等同于生产 PostgreSQL 查询错误注入；仍需完成菜单、API Key、认证入口和其他错误传播边界，S1.4 不提前关闭。
 
 退出门禁：无角色分配权限主体不能改变关联；REST、LiveView、领域服务受限主体的数据范围一致；正向授权、非法输入、存储故障、批量回滚均有真实回归。
 

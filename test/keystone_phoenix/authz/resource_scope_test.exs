@@ -1,5 +1,5 @@
 defmodule KeystonePhoenix.Authz.ResourceScopeTest do
-  use ExUnit.Case, async: true
+  use KeystonePhoenix.DataCase, async: true
 
   alias KeystonePhoenix.Authz.{DataScope, Principal, ResourceScope}
   alias KeystonePhoenix.Identity

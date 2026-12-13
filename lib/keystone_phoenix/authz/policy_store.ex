@@ -33,19 +33,24 @@ defmodule KeystonePhoenix.Authz.PolicyStore do
 
   @doc "Returns an exact permission decision while preserving storage failures."
   def allowed_decision?(principal, permission) do
+    subject = Principal.from_user(principal)
+
     cond do
       is_binary(permission) and not PermissionCatalog.registered?(permission) ->
         :deny
 
-      is_list(permission_snapshot(principal)) and is_binary(permission) ->
-        if String.trim(permission) in permission_snapshot(principal), do: :allow, else: :deny
+      not Principal.roles_available?(subject) ->
+        {:error, :authorization_unavailable}
 
-      is_list(permission_snapshot(principal)) ->
+      is_list(subject.permissions) and is_binary(permission) ->
+        if String.trim(permission) in subject.permissions, do: :allow, else: :deny
+
+      is_list(subject.permissions) ->
         :deny
 
       true ->
         normalized_permission = String.trim(permission)
-        role_ids = role_ids(principal)
+        role_ids = role_ids(subject)
 
         role_ids
         |> Enum.map(fn role_id ->
@@ -148,15 +153,10 @@ defmodule KeystonePhoenix.Authz.PolicyStore do
     end
   end
 
-  defp permission_snapshot(principal) when is_map(principal),
-    do: Map.get(principal, :permissions, Map.get(principal, "permissions"))
-
-  defp permission_snapshot(_principal), do: nil
-
   defp role_ids(principal) do
     principal
     |> Principal.from_user()
-    |> Map.get(:roles, [])
+    |> Principal.roles!()
     |> Enum.map(&parse_uuid/1)
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()

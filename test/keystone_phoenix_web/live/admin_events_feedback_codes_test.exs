@@ -1,5 +1,5 @@
 defmodule KeystonePhoenixWeb.Live.AdminEvents.FeedbackCodesTest do
-  use ExUnit.Case, async: true
+  use KeystonePhoenix.DataCase, async: true
 
   alias KeystonePhoenixWeb.Live.AdminEvents.Accounts
   alias KeystonePhoenixWeb.Live.AdminEvents.System

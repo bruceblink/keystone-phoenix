@@ -100,7 +100,7 @@ defmodule KeystonePhoenix.Permission do
   @spec admin?(map()) :: boolean()
   # API Key 的 permission:manage 不得覆盖所属角色的数据范围。
   def admin?(%{permissions: permissions} = user) when is_list(permissions),
-    do: not Principal.api_key?(user) and "permission:manage" in permissions
+    do: Principal.admin?(user)
 
   def admin?(user),
     do: not Principal.api_key?(user) and allowed?(user, "permission:manage")
@@ -385,7 +385,7 @@ defmodule KeystonePhoenix.Permission do
   defp role_ids(user) do
     user
     |> Principal.from_user()
-    |> Map.get(:roles, [])
+    |> Principal.roles!()
     |> Enum.map(&parse_uuid/1)
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()

@@ -43,18 +43,26 @@ defmodule KeystonePhoenix.Authz.ResourceScope do
   def allowed?(principal, resource, context \\ %{})
 
   def allowed?(principal, resource, context) when is_map(context) do
+    authorize(principal, resource, context) == :ok
+  end
+
+  def allowed?(_principal, _resource, _context), do: false
+
+  @doc "区分角色关联存储故障与明确的数据范围拒绝。"
+  def authorize(principal, resource, context) when is_map(context) do
     subject = Principal.from_user(principal)
     resource_rule = rule(resource)
 
     cond do
-      resource_rule -> allowed_by_rule?(subject, resource_rule, context)
-      true -> false
+      not Principal.roles_available?(subject) -> {:error, :authorization_unavailable}
+      resource_rule && allowed_by_rule?(subject, resource_rule, context) -> :ok
+      true -> {:error, :data_scope_denied}
     end
   rescue
-    _error -> false
+    _error -> {:error, :authorization_unavailable}
   end
 
-  def allowed?(_principal, _resource, _context), do: false
+  def authorize(_principal, _resource, _context), do: {:error, :data_scope_denied}
 
   @doc "Returns the query scope for resources with an explicit owner relation."
   def owner_scope(principal, resource) do
@@ -62,6 +70,9 @@ defmodule KeystonePhoenix.Authz.ResourceScope do
     resource_rule = rule(resource)
 
     cond do
+      not Principal.roles_available?(subject) ->
+        {:error, :authorization_unavailable}
+
       is_nil(resource_rule) ->
         {:error, :data_scope_denied}
 
@@ -83,7 +94,7 @@ defmodule KeystonePhoenix.Authz.ResourceScope do
         end
     end
   rescue
-    _error -> {:error, :data_scope_denied}
+    _error -> {:error, :authorization_unavailable}
   end
 
   @doc "返回资源的规范规则；未知资源返回 nil。"

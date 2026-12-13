@@ -3,7 +3,7 @@ defmodule KeystonePhoenixWeb.Plugs.RequireResourceScope do
 
   import Plug.Conn
 
-  alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.ResourceScope
   alias KeystonePhoenixWeb.ApiResponse
 
   def init(opts), do: opts
@@ -13,13 +13,21 @@ defmodule KeystonePhoenixWeb.Plugs.RequireResourceScope do
     principal = conn.assigns[:current_user]
     context = context(conn, opts)
 
-    if Authz.resource_scope_allowed?(principal, resource, context) do
-      conn
-    else
-      conn
-      |> put_status(:forbidden)
-      |> Phoenix.Controller.json(ApiResponse.error(:data_scope_denied, "没有数据权限"))
-      |> halt()
+    case ResourceScope.authorize(principal, resource, context) do
+      :ok ->
+        conn
+
+      {:error, :authorization_unavailable} ->
+        conn
+        |> put_status(:service_unavailable)
+        |> Phoenix.Controller.json(ApiResponse.error(:authorization_unavailable, "授权服务暂不可用"))
+        |> halt()
+
+      {:error, :data_scope_denied} ->
+        conn
+        |> put_status(:forbidden)
+        |> Phoenix.Controller.json(ApiResponse.error(:data_scope_denied, "没有数据权限"))
+        |> halt()
     end
   end
 
