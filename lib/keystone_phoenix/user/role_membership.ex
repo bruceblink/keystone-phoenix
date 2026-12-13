@@ -67,17 +67,19 @@ defmodule KeystonePhoenix.User.RoleMembership do
   @doc "在同一事务中更新用户并同步角色关联。"
   def update_user(changeset, role_ids \\ :preserve) do
     Repo.transaction(fn ->
-      case Repo.update(changeset) do
-        {:ok, user} ->
-          if role_ids != :preserve,
-            do: replace_user_roles([user.user_id], role_ids)
-
-          user
-
-        {:error, changeset} ->
-          Repo.rollback(changeset)
+      case update_user_in_transaction(changeset, role_ids) do
+        {:ok, user} -> user
+        {:error, reason} -> Repo.rollback(reason)
       end
     end)
+  end
+
+  @doc "在调用方持有用户行锁的事务中更新用户和角色关联。"
+  def update_user_in_transaction(changeset, role_ids) do
+    with {:ok, user} <- Repo.update(changeset) do
+      if role_ids != :preserve, do: replace_user_roles([user.user_id], role_ids)
+      {:ok, user}
+    end
   end
 
   @doc "为用户追加目标角色，并把目标角色作为旧字段的首选角色。"

@@ -262,16 +262,7 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
       release_lock_holder(lock_holder)
       await_task(lock_holder)
 
-      with_unboxed(fn ->
-        Repo.delete_all(
-          from(membership in KeystonePhoenix.User.SysUserRole,
-            where: membership.user_id == ^fixture.user_id
-          )
-        )
-
-        Repo.delete_all(from(session in AuthSession, where: session.user_id == ^fixture.user_id))
-        Repo.delete_all(from(user in SysUser, where: user.user_id == ^fixture.user_id))
-      end)
+      cleanup_membership_fixture(fixture)
     end)
 
     task =
@@ -302,6 +293,68 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
     assert {:error, :protected_user} = await_result(elem(task, 0), elem(task, 1), result_ref)
     refute with_unboxed(fn -> Repo.get!(SysUser, fixture.user_id).deleted end)
     assert with_unboxed(fn -> Auth.Session.active?(fixture.user_id, fixture.jti) end)
+  end
+
+  test "a waiting role replacement cannot modify an account deleted under the user lock" do
+    fixture = create_fixture()
+    lock_holder = hold_user_lock(fixture.user_id)
+    parent = self()
+    result_ref = make_ref()
+
+    on_exit(fn ->
+      release_lock_holder(lock_holder)
+      await_task(lock_holder)
+
+      cleanup_membership_fixture(fixture)
+    end)
+
+    task =
+      spawn_monitor(fn ->
+        result =
+          with_unboxed(fn ->
+            principal = all_scope_principal(%{permissions: ["user:update", "role:assign"]})
+
+            User.update_user(fixture.user_id, %{"roleCodes" => ["admin"]},
+              authorization: %{principal: principal}
+            )
+          end)
+
+        send(parent, {result_ref, result})
+      end)
+
+    assert :ok = await_advisory_waiters(1, System.monotonic_time(:millisecond) + 15_000)
+
+    send(
+      elem(lock_holder, 0),
+      {:run_and_release,
+       fn ->
+         User.delete_users([fixture.user_id],
+           authorization: %{principal: all_scope_principal(%{permissions: ["user:delete"]})}
+         )
+       end}
+    )
+
+    assert_receive {:locked_operation_result, :ok}, 5_000
+    assert {:error, :not_found} = await_result(elem(task, 0), elem(task, 1), result_ref)
+
+    with_unboxed(fn ->
+      assert Repo.get!(SysUser, fixture.user_id).deleted
+      assert KeystonePhoenix.User.RoleMembership.list_role_ids_for_user(fixture.user_id) == []
+      refute Auth.Session.active?(fixture.user_id, fixture.jti)
+    end)
+  end
+
+  defp cleanup_membership_fixture(fixture) do
+    with_unboxed(fn ->
+      Repo.delete_all(
+        from(membership in KeystonePhoenix.User.SysUserRole,
+          where: membership.user_id == ^fixture.user_id
+        )
+      )
+
+      Repo.delete_all(from(session in AuthSession, where: session.user_id == ^fixture.user_id))
+      Repo.delete_all(from(user in SysUser, where: user.user_id == ^fixture.user_id))
+    end)
   end
 
   defp assert_expired_while_waiting(operation) do
@@ -372,7 +425,11 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
           send(test_pid, {:user_lock_held, self()})
 
           receive do
-            :release -> :ok
+            :release ->
+              :ok
+
+            {:run_and_release, operation} ->
+              send(test_pid, {:locked_operation_result, operation.()})
           after
             10_000 -> Repo.rollback(:lock_timeout)
           end
