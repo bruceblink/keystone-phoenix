@@ -1,6 +1,6 @@
 # Keystone Phoenix v1.1.6 发行说明
 
-状态：版本准备（PREPARED）；最后已核验正式发行 v1.1.5。当前文档不表示远端 Tag、正式镜像或 Release 已创建。实际发行状态以 [GitHub Releases](https://github.com/bruceblink/keystone-phoenix/releases) 为准；正式发布后补记实际 SHA、CI、镜像摘要与独立验证结果。
+状态：已发布（PUBLISHED），2026-12-13 03:38:15 UTC（北京时间 11:38:15）。[正式 GitHub Release](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.6) 已创建。独立镜像摘要及证明存在性核验通过；独立 Cosign 密码学签名复验仍待完成，因此不标记为 VERIFIED。
 
 ## 发布评估
 
@@ -35,7 +35,15 @@
 - [S1.2 主线 CI 49044881482](https://github.com/bruceblink/keystone-phoenix/actions/runs/49044881482) 完整测试及 Fly.io 部署通过；[文档 PR #30](https://github.com/bruceblink/keystone-phoenix/pull/30) 已正式关闭 KP-009。
 - [S1.3 PR #31](https://github.com/bruceblink/keystone-phoenix/pull/31)，[CI 49045745192](https://github.com/bruceblink/keystone-phoenix/actions/runs/49045745192)：599 默认 + 216 集成全部通过，64.57% 覆盖率；已 Rebase 合并至上述准备基线。[基线主线 CI 49046922398](https://github.com/bruceblink/keystone-phoenix/actions/runs/49046922398) 以实际最终状态为准。
 - [Neon 优化](13-neon-database-cost-optimization.md) PR #21、#22 与前序主线验收记录已核验。已知前序 Release v1.1.5 完整成功。
-- 版本准备后的精确候选 CI、主线部署、远端 Tag、Release 工作流、正式镜像摘要与独立签名/证明验证均须补记，不预填成功或发布日期。
+- 版本准备提交 `bf49b3fda1ebfa68b6836af5b6d6f74970b37aac` 的 [主线 CI 49048310350](https://github.com/bruceblink/keystone-phoenix/actions/runs/49048310350) 及 Fly.io 部署均成功。
+
+## 正式发布与独立核验
+
+- 注释 Tag `v1.1.6` 指向提交 `bf49b3fda1ebfa68b6836af5b6d6f74970b37aac`，Tag 对象 `74111ac07bf50a8cee16173f6a74486297a7309d`。
+- [发布工作流 49061696746](https://github.com/bruceblink/keystone-phoenix/actions/runs/49061696746) 成功：完整测试、候选镜像构建、按摘要烟雾测试、Cosign 签名、正式镜像标签和 GitHub Release 创建均通过。
+- 正式镜像 `ghcr.io/bruceblink/keystone-phoenix:1.1.6`；不可变摘要 `sha256:69447b455220359d8514317edef6472361bea1508923c91dddf61c3513ffcd76`。独立读取 GHCR 标签返回的 manifest，响应摘要和实际内容 SHA-256 均与 Release 一致。
+- 已独立确认镜像索引关联 SPDX SBOM（`https://spdx.dev/Document`）和 SLSA provenance（`https://slsa.dev/provenance/v1`）层；未完成完整证明内容与签名的独立验证。Cosign 工具的官方二进制资产摘要不可用，独立密码学签名验证暂未执行；不能用工作流签名步骤替代该结果。
+- 发布后的 PR #34 属于 v1.1.7 主线开发，不修改本版本 Tag、镜像或 Release。
 
 ## 升级与使用
 
