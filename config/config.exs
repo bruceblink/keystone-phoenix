@@ -80,13 +80,6 @@ config :keystone_phoenix,
     challenge_ttl_seconds: 120
   }
 
-config :ithibati,
-  repo: KeystonePhoenix.Repo,
-  user_schema: KeystonePhoenix.Auth.Passkey.Account,
-  users_key_type: :binary_id,
-  table_prefix: "auth_passkey",
-  session_validity: {1, :hour}
-
 # Configure the endpoint
 config :keystone_phoenix, KeystonePhoenixWeb.Endpoint,
   url: [host: "localhost"],

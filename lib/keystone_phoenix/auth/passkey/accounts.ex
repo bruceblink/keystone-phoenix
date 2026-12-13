@@ -31,10 +31,9 @@ defmodule KeystonePhoenix.Auth.Passkey.Accounts do
 
     case Account.changeset(account, %{user_id: user.user_id, username: user.username})
          |> Repo.insert(on_conflict: :nothing, conflict_target: :user_id) do
-      {:ok, %Account{} = account} ->
-        {:ok, account}
-
-      {:error, _changeset} ->
+      # ON CONFLICT DO NOTHING can return the attempted, non-persisted UUID.
+      # Always read the canonical account so the WebAuthn handle never drifts.
+      _result ->
         case Repo.get_by(Account, user_id: user.user_id) do
           %Account{} = account -> {:ok, account}
           nil -> {:error, :passkey_unavailable}

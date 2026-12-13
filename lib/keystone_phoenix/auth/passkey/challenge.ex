@@ -1,28 +1,50 @@
 defmodule KeystonePhoenix.Auth.Passkey.Challenge do
   @moduledoc """
-  记录并一次性消费 WebAuthn challenge。
-
-  Ithibati 只在数据库保存 challenge 摘要；签名的 Phoenix session 保存完整 challenge
-  元数据和注册账户绑定。验证前先删除 session，再消费数据库记录，避免并发重放。
+  Stores only the SHA-256 digest of a WebAuthn challenge.
+  Consumption is atomic and precedes verification, including failed verification.
   """
 
-  def issue(%Wax.Challenge{} = challenge) do
-    case Ithibati.Identity.Challenges.store(challenge) do
-      :ok -> {:ok, id(challenge)}
-    end
-  rescue
-    _ -> {:error, :passkey_unavailable}
+  use Ecto.Schema
+  import Ecto.Query
+
+  alias KeystonePhoenix.Repo
+
+  @primary_key {:token_hash, :binary, autogenerate: false}
+  schema "auth_passkey_challenges" do
+    field :expires_at, :utc_datetime_usec
   end
 
-  def consume(%{bytes: bytes} = retained) when is_binary(bytes) do
-    with true <- id(retained) == Base.url_encode64(bytes, padding: false),
-         :ok <- Ithibati.Identity.Challenges.consume(retained) do
-      :ok
-    else
-      _ -> {:error, :passkey_challenge_invalid}
+  def issue(%Wax.Challenge{bytes: bytes, timeout: timeout} = challenge) do
+    record = %__MODULE__{
+      token_hash: :crypto.hash(:sha256, bytes),
+      expires_at: DateTime.add(DateTime.utc_now(), timeout, :second)
+    }
+
+    case Repo.insert(record) do
+      {:ok, _record} -> {:ok, id(challenge)}
+      {:error, _changeset} -> {:error, :passkey_unavailable}
     end
   rescue
-    _ -> {:error, :passkey_unavailable}
+    _error -> {:error, :passkey_unavailable}
+  end
+
+  def consume(%{bytes: bytes}) when is_binary(bytes) and byte_size(bytes) == 32 do
+    # An application transaction must not roll back challenge consumption.
+    if Repo.in_transaction?() do
+      {:error, :passkey_unavailable}
+    else
+      digest = :crypto.hash(:sha256, bytes)
+      now = DateTime.utc_now()
+
+      case Repo.delete_all(
+             from c in __MODULE__, where: c.token_hash == ^digest and c.expires_at > ^now
+           ) do
+        {1, _} -> :ok
+        _ -> {:error, :passkey_challenge_invalid}
+      end
+    end
+  rescue
+    _error -> {:error, :passkey_unavailable}
   end
 
   def consume(_retained), do: {:error, :passkey_challenge_invalid}
@@ -32,5 +54,9 @@ defmodule KeystonePhoenix.Auth.Passkey.Challenge do
 
   def id(_retained), do: nil
 
-  def purge_expired, do: Ithibati.Identity.Challenges.delete_expired()
+  def purge_expired do
+    now = DateTime.utc_now()
+    {count, _} = Repo.delete_all(from c in __MODULE__, where: c.expires_at <= ^now)
+    count
+  end
 end
