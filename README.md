@@ -1,251 +1,172 @@
 # Keystone Phoenix
 
-Keystone Phoenix 是 Keystone 的 Elixir、Phoenix 和 Phoenix LiveView 后端。项目从第一版开始使用 PostgreSQL，并提供 JSON API、LiveView 管理页面、认证、权限、审计和后台任务能力。
+基于 Elixir、Phoenix、Phoenix LiveView 和 PostgreSQL 的后台管理与身份授权服务。
 
-Phoenix 以 [Keystone Admin Web](https://github.com/bruceblink/keystone-admin-web) 为页面和交互基准。LiveView 在 Phoenix 内重新实现 admin-web 的页面结构、布局、查询、表单、通知和响应式行为，不直接复用 React 页面代码。
+Keystone Phoenix 是 Keystone 的后端实现，提供统一的 REST API、内置管理界面、用户与组织管理、身份认证、权限控制、操作审计和后台任务。它以服务端为中心实现管理交互，同时支持独立前端接入。
 
-## Toolchain
-
-- Elixir 1.20.x（CI：1.20.5）
-- Erlang/OTP 29.x（CI：29.1.2）
-- Phoenix 1.8.18
-- Ecto SQL 3.14.0
-- Postgrex（以 mix.lock 固定的 Git 提交为准）
-- bcrypt_elixir 3.3.2
-- JOSE 1.11.13
-- Phoenix LiveView 1.2.16
-- Bandit 1.15.0
-- PostgreSQL 18.x
-
-The dependency versions are locked in [`mix.lock`](mix.lock). `mix.exs` keeps
-the compatible minor version ranges so security and patch releases can be
-updated with the normal Mix workflow.
+[管理平台](https://dash.likanug.top) · [最新稳定发行](https://github.com/bruceblink/keystone-phoenix/releases/latest) · [开发计划](docs/01-development-plan.md) · [部署手册](docs/04-deployment-runbook.md) · [变更记录](CHANGELOG.md)
 
 ## 版本与开发状态
 
-应用源码版本以 [mix.exs](mix.exs) 为唯一来源；稳定发行状态以 [最新 GitHub Release](https://github.com/bruceblink/keystone-phoenix/releases/latest) 及对应镜像摘要为准。源码版本更新或 main 自动部署不代表该版本已经正式发布。
+- **最新稳定版本：** [v1.1.6](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.6)，2026-12-13 发布。该版本包含已验收的 S0、S1.1、S1.2，以及 S1.3 的管理员删除保护首个切片。
+- **当前主线：** 正在推进 v1.1.7 目标。管理员删除与账号停用的事务一致性修复已合并并通过主线复验；角色撤销保护和角色关联查询故障处理尚待完成。
+- **开发验收：** [主线 CI 49062846793](https://github.com/bruceblink/keystone-phoenix/actions/runs/49062846793) 通过 603 项默认测试和 216 项集成测试，默认测试覆盖率 64.56%，Fly.io 部署成功。
+- **发行边界：** 应用源码版本见 [mix.exs](mix.exs)，实际稳定版本以 GitHub Release 和对应镜像摘要为准。主线新增修复不属于已经发布的 v1.1.6。
 
-v1.1.6 是授权安全维护版本，包含 S0、S1.1、S1.2 的验收成果、S1.3 的管理员删除保护切片及已合并的数据库资源优化。安装前必须确认 [正式 Release](https://github.com/bruceblink/keystone-phoenix/releases) 存在，并核验签名和镜像摘要。版本功能、兼容性和验收记录见 [v1.1.6 发行说明](docs/14-release-v1.1.6.md)。
+详细证据见 [v1.1.6 发行说明](docs/14-release-v1.1.6.md) 和 [开发计划](docs/01-development-plan.md)。发行已完成与独立签名复验是不同的验收状态。
 
-开发状态与历史证据由 [S0—S7 开发计划](docs/01-development-plan.md) 管理；发布节奏、版本策略、不可变资产和失败处理见 [Release 发布规范](docs/release-policy.md)，升级步骤见 [部署手册](docs/04-deployment-runbook.md)。S1.3 仍在推进，S1.4—S7 不属于 v1.1.6 已完成范围。
+## 核心功能
 
-## 管理界面与前端接入
+### 身份认证与会话
 
-Phoenix 提供 `/api/v1`、LiveView 管理页面、数据库迁移和运行时能力。部署后可从 `/` 打开内置管理页面。使用独立的 [Keystone Admin Web](https://github.com/bruceblink/keystone-admin-web) 时，将前端 API 代理或基地址指向选定的后端，再核验登录、接口、权限、通知、查询、写操作和窄屏布局。
+- 本地账号登录、RSA 密码加密传输、RS256 JWT、访问令牌与刷新令牌轮换、会话撤销及首次登录强制修改初始密码。
+- 基于 TOTP 的多因素认证、恢复码及敏感操作的二次认证。
+- API Key 创建、查询、轮换和撤销；仅在创建或轮换时返回明文，数据库保存摘要，实际权限受当前主体权限约束。
+- 提供 OIDC 和 WebAuthn Passkey 接口；默认关闭，启用前必须配置身份提供方或固定的 RP ID 与来源，并单独进行真实环境验收。
 
-原有三端 `v1.0.0` 配套结果见 [1.0 发布验收记录](docs/1.0-release-candidate.md)。
+### 组织与权限
 
-## Local development
+- 用户、部门、岗位、角色、菜单及权限目录管理。
+- 多角色关联、角色权限绑定及按部门、部门子树、本人等策略限制数据访问。
+- REST API 与 LiveView 的管理读取遵循精确操作权限和数据范围；菜单用于导航，不作为授权来源。
+- 管理员账号删除保护、批量删除预检及失败回滚。角色撤销策略、关联存储故障分类及完整跨事务授权治理仍按开发计划推进。
 
-```bash
-cp .env.example .env
+### 管理界面与业务能力
+
+- 内置 LiveView 管理界面，支持筛选、分页、详情、表单、批量操作及响应式布局。
+- 系统配置、数据字典、公告、个人通知及个人资料。
+- 文件上传下载、头像管理、用户 Excel 导入及用户、岗位、角色和日志导出。
+- 登录日志、操作审计、运行监控、缓存指标、在线会话管理及定时任务执行日志。
+
+### 跨项目集成
+
+- [Keystone Admin Web](https://github.com/bruceblink/keystone-admin-web) 是页面结构、交互和接口行为的基准。Phoenix 在服务端重新实现管理页面，不直接复用 React 页面代码。
+- Phoenix 与 Keystone Native 遵循共同的接口契约；替换后端前必须验证对应版本的接口、数据范围、错误码及完整页面流程。
+- ForgeLab 接入统一身份和授权服务。接口 /api/v1/forgelab/access 返回当前用户的计划、权限与能力。跨域部署及权限约定见 [ForgeLab 集成指南](docs/12-forgelab-integration.md)。
+
+## 技术架构
+
+- **运行时：** Elixir 与 Erlang/OTP。后台调度、会话清理及监控使用 OTP 进程。
+- **服务端：** Phoenix 与 Bandit，统一提供 JSON API 和 LiveView 实时管理界面。
+- **持久层：** PostgreSQL 与 Ecto。用户、角色、权限、会话、任务及审计数据由数据库持久化。
+- **缓存：** ETS 仅存储可重建的本地数据，例如验证码和字典缓存；数据库仍是会话与授权数据的事实来源。
+- **文件：** 通过配置的文件目录持久化上传资源。生产单节点使用持久卷。
+- **交付：** GitHub Actions 完成测试和发行镜像构建，GHCR 提供稳定镜像，Fly.io 负责主线持续部署。
+
+当前生产为单节点部署。不能将本地缓存或进程锁视为跨节点协调机制，也不承诺多实例任务恰好执行一次。
+
+## 开发环境
+
+当前 CI 固定 Elixir 1.20.5 和 Erlang/OTP 29.1.2。建议本地使用相同版本。
+
+- Phoenix 1.8.18
+- Phoenix LiveView 1.2.16
+- Ecto SQL 3.14.0
+- Bandit 1.15.0
+- PostgreSQL 18.x
+- bcrypt_elixir 3.3.2、JOSE 1.11.13
+
+具体依赖版本和 Postgrex 等 Git 依赖提交以 [mix.lock](mix.lock) 为准。需要 Git、Mix、Hex、Rebar3、原生编译工具及 PostgreSQL；Node.js 用于运行 JavaScript 测试。管理界面不需要独立的 Node.js 构建流程。
+
+## 本地启动
+
+以下命令适用于本地开发环境，需要已安装 Elixir、Erlang/OTP、Docker 和 Docker Compose：
+
+~~~bash
+git clone https://github.com/bruceblink/keystone-phoenix.git
+cd keystone-phoenix
+
+mix local.hex --force
+mix local.rebar --force
+
 docker compose up -d postgres
+docker compose exec postgres pg_isready -U postgres
+
 mix setup
 mix phx.server
-```
+~~~
 
-The API listens on <http://localhost:4000>.
+默认管理入口为 <http://localhost:4000>。`mix setup` 获取依赖、创建数据库、执行迁移并加载种子数据。若使用已有 PostgreSQL 实例，通过 `POSTGRES_HOST`、`POSTGRES_PORT`、`POSTGRES_USER`、`POSTGRES_PASSWORD` 和 `POSTGRES_DB` 配置连接，参考 [环境变量示例](.env.example)。
 
-Useful Mix commands:
+开发种子账号和密码仅用于本地初始化；不得将默认凭据用于公网部署。内置 `admin` 账号首次登录需要修改初始密码。
 
-```bash
-mix format
-mix check.source_lines
-mix test
-mix precommit
-mix ecto.create
-mix ecto.migrate
-mix ecto.rollback
-MIX_ENV=prod mix release
-```
+## 接口约定
 
-生产镜像由 GitHub Actions 发布工作流构建。准备 [部署手册](docs/04-deployment-runbook.md) 中的运行环境后，使用对应版本的镜像执行迁移并启动服务。
+业务接口统一使用 `/api/v1` 前缀，响应结构为 `{success, data, message, error}`。
 
-```bash
-# 以下以 v1.1.6 为例；仅在对应正式 Release 已通过验收后使用。
-# 生产部署优先使用 Release Notes 中记录的不可变镜像摘要。
-image=ghcr.io/bruceblink/keystone-phoenix:1.1.6
-docker pull "$image"
-docker run --rm --env-file .env --entrypoint /app/bin/migrate "$image"
-docker run -d --name keystone-phoenix --env-file .env -p 4000:4000 \
-  -v keystone_resources:/var/lib/keystone/resources "$image" start
-```
+- 管理界面：`/`
+- 接口文档：`/swagger`、`/openapi`
+- 存活检查：`/api/v1/health`
+- 完整就绪检查：`/api/v1/health/ready`
+- 本地依赖检查：`/api/v1/health/local`
+- 登录、刷新与注销：`/api/v1/auth/login`、`/api/v1/auth/refresh`、`/api/v1/auth/logout`
+- JWK Set：`/api/.well-known/jwks.json`
+- 用户、角色及组织资源：`/api/v1/users`、`/api/v1/roles`、`/api/v1/departments`、`/api/v1/posts`、`/api/v1/menus`
+- 配置、字典、公告、通知、审计及任务接口：详见服务端接口文档。
 
-GitHub Actions 只为稳定语义版本标签发布
-`ghcr.io/bruceblink/keystone-phoenix`。镜像使用不带 `v` 的 `X.Y.Z` 标签，例如
-`1.1.6`。工作流校验标签和版本，构建候选镜像，生成 SBOM 和 provenance，按摘要验收，签名后发布正式镜像标签并创建 GitHub Release。BuildKit 层使用 GitHub Actions 缓存。签名验证和不可变摘要复核是发布验收项，不能以 Tag 已创建代替发布成功。
+登录和刷新返回 `data.accessToken`、`data.refreshToken`。权限、资源范围及业务错误码约定见 [身份认证与授权架构](docs/08-auth-authorization-parity-architecture.md) 和 [业务错误码目录](docs/11-business-error-code-catalog.md)。
 
-## Fly.io 自动部署
+## 测试与质量门禁
 
-`.github/workflows/test.yml` 的 `deploy-fly` 作业在 `main` 分支通过测试后部署到 Fly.io。作业使用 `flyctl 0.5.27` 校验 `fly.toml`，再通过远程构建器构建同一提交。Fly.io 在应用启动前执行数据库迁移。
+测试数据库必须与开发、生产数据库隔离。使用上述本地 PostgreSQL 容器时，执行：
 
-当前正式入口为 `https://dash.likanug.top`。生产配置通过 `PHX_HOST` 和 `PHX_ALLOWED_HOSTS` 限制入口主机名，Fly 默认的 `keystone-phoenix.fly.dev` 会返回 `404`。Cloudflare DNS 使用指向 Fly Anycast IPv6 的 AAAA 记录，应用不分配专用 IPv4。
+~~~bash
+export MIX_ENV=test
+export POSTGRES_DB=keystone_phoenix_test
 
-当前 Fly 运行配置使用新加坡单节点 `shared-cpu-1x`、512MB 内存和 5GB 加密卷。卷挂载到 `/var/lib/keystone/resources`，用于保存头像和普通上传文件。最小运行实例设为 1，确保定时任务调度器持续运行。
-
-Fly 例行 readiness check 每 60 秒访问 `/api/v1/health/local`，仅检查 ETS 和文件目录，不访问 PostgreSQL。`/api/v1/health/ready` 保留用于按需检查全部依赖，不再作为 CI 部署后的独立公网探测步骤。数据库异常不再由例行 Fly 检查直接判定。Fly 探针通过 `Host: dash.likanug.top` 发送请求。上传目录持久化检查可以使用 `fly volumes list --app keystone-phoenix` 和一次受控的 `fly machine restart` 完成。
-
-启用工作流前，在 Fly.io 创建只允许部署 `keystone-phoenix` 的 token，并把完整 token 保存为 GitHub 仓库 Secret `FLY_API_TOKEN`。token 只保存于 GitHub Secret，不写入仓库或工作流日志：
-
-```bash
-fly tokens create deploy -a keystone-phoenix
-```
-
-工作流不会为 Pull Request 自动部署。修改 `main` 后，先完成测试，再由部署工作流更新线上应用。
-
-The release reads `DATABASE_URL`, `SECRET_KEY_BASE`, `JWT_PRIVATE_KEY`, and
-`PHX_HOST` at runtime. Use `/api/v1/health` for liveness; rebuildable cache
-data is kept in the local ETS store.
-Production enables PostgreSQL TLS by default. Set `DATABASE_SSL_ALLOW_INSECURE=true` only for a trusted local test network; optionally set
-`DATABASE_SSL_CA` to a CA bundle path. `POOL_SIZE`, `POOL_COUNT`, and
-`POOL_IDLE_INTERVAL_MS` control the PostgreSQL connection pools. `AUTH_SESSION_CLEANUP_INTERVAL_MS` and
-`MONITOR_SNAPSHOT_INTERVAL_MS` control the OTP cleanup and monitoring workers.
-Scheduler polling and task concurrency can be adjusted with `JOB_SCHEDULER_INTERVAL_MS`,
-`JOB_SCHEDULER_EMPTY_INTERVAL_MS`, `JOB_TASK_MAX_CHILDREN`, and `JOB_EXECUTION_TIMEOUT_MS`.
-
-空任务结果最长缓存 600 秒，应用内成功启用任务会唤醒调度器。直接数据库写入或丢失通知可能延迟到下一次复查；不提供跨节点执行权或自动补跑保证。Fly 本地探针、空闲连接检测、会话/MFA/Passkey 清理及会话统计的资源优化边界见 [Neon 数据库成本优化](docs/13-neon-database-cost-optimization.md)。理论 SQL 次数下降不等于已测量的生产费用下降。
-
-Phoenix LiveView 是 Phoenix 的正式管理页面实现。admin-web 是页面结构、文案、交互和 `/api/v1` 行为的基准，LiveView 必须在 Phoenix 中重新实现这些页面。发布验收需要覆盖导航、登录、通知、查询条件、分页、加载、空数据、错误、重试、编辑、删除、批量操作、详情和响应式布局。
-
-Native 与 Phoenix 共用 admin-web 的后端接口约定。两套后端可以替换同一份 admin-web，但替换前需要验证版本对应的接口、权限范围、业务错误码和页面闭环。Phoenix LiveView 的样式和布局也必须与 admin-web 的验收基准保持一致。
-
-Implemented API slices currently include health checks, dictionary type/data
-CRUD, ETS-backed dictionary lookups, and system configuration CRUD with
-validated option values and cache refresh support. User list/detail queries and
-default local accounts are also available as the foundation for authentication.
-Local login, RS256 access/refresh tokens, refresh rotation, single-account
-session control, and protected user queries are now available through
-`/api/v1/auth/login`, `/api/v1/auth/refresh`, `/api/v1/profile`, and
-`/api/v1/users`. The `/api/v1/auth/rsa-public-key` endpoint returns a
-Base64 encoded X.509 public key; clients encrypt the login password with
-RSA/PKCS#1 before sending `/api/v1/auth/login`.
-
-ForgeLab uses the same Keystone session and authorization model. The
-`/api/v1/forgelab/access` endpoint returns the current user's ForgeLab plan,
-entitlements, and capabilities after checking the live role and permission
-tables. `forgelab:read`, `forgelab:run`, `forgelab:premium`, and
-`forgelab:admin` are registered permissions. The browser deployment origin
-`https://lab.likanug.top` must be included in `CORS_ALLOWED_ORIGINS` before
-cross-origin requests are enabled. See `docs/12-forgelab-integration.md` for
-the endpoint contract and deployment sequence.
-
-具有对应精确权限和数据范围的认证主体可通过 `/api/v1/users` 创建、更新、软删除、停用本地用户及重置密码。密码通过 bcrypt 哈希后保存；停用、删除和重置密码具有会话撤销逻辑。当前保护覆盖首选角色和真实多角色关联中的系统 `admin` 角色，批量删除先校验全部目标；会话撤销失败传播及跨事务并发一致性仍由 S2 收敛。
-
-规范权限目录和角色权限绑定（`sys_permission`、`sys_role_permission`）是授权来源，菜单绑定用于导航展示。多角色权限和范围按现行策略合并；`permission:manage` 不替代精确动作权限或数据范围。LiveView 与 HTTP 的受保护读取、详情、分页和导出均执行当前主体范围检查。明确授权拒绝会清理失效页面缓存，普通读取故障保留可重试状态。角色分配或清空需要 `role:assign`，不得将缺失或无效字段解释为清空。参见 [授权架构](docs/08-auth-authorization-parity-architecture.md)。
-
-The organization and permission foundation now includes PostgreSQL-backed
-departments, posts, roles, menus, role-menu assignments, and the authenticated
-`/api/v1/menus` menu tree. Read endpoints are available under
-`/api/v1/departments`, `/api/v1/posts`, `/api/v1/roles`, and
-`/api/v1/menus`. Departments and posts also
-support role-permission checked create, update, and soft-delete commands; role
-and menu resources also support permission checked update, status, data scope,
-menu assignment, and soft-delete commands. Data-scope checks cover all data,
-custom departments, the current department tree, the current department, and
-the current user. Role users can be queried and assigned or unassigned in bulk
-under the role grant endpoints.
-
-HTTP 个人资料入口 `/api/v1/profile` 按既有 SELF 资源规则和人类凭据限制执行。已认证 LiveView 人类会话的本人资料读取由服务端主体唯一确定，不接受客户端目标 ID，无管理角色的用户也能读取本人资料。个人资料更新、旧密码校验改密及头像更新保留现有认证策略；`PUT /api/v1/profile/avatar` 支持 `avatarfile` multipart 上传，文件存储于 `FILE_BASE_DIR`。API Key 不能调用人类资料入口。用户写入验证引用的部门、岗位和角色。
-
-Public clients read published and enabled notices from `/api/v1/notices`.
-Administrators read scoped notice metadata from `/api/v1/notices/manage` and
-use `/api/v1/notices`, `/api/v1/notices/{id}`, and
-`/api/v1/notices/{id}/publish` for create, update, publish, and delete
-operations.
-
-Generic file upload/download endpoints, user/post/role/log Excel export, and user
-Excel import are available
-under the `/api/v1` prefix. `/api/v1/auth/logout` revokes the current access
-token's PostgreSQL-backed session.
-
-The log foundation now provides permission-protected login and operation log
-queries and cleanup under `/api/v1/login-logs` and `/api/v1/operation-logs`; authenticated users can submit operation log
-records for their own actions. All authenticated POST, PUT, PATCH, and DELETE
-management requests also create an operation record on the server, with
-passwords, tokens, captcha values, and upload paths redacted. Login success and
-failure results are recorded without passwords or tokens.
-
-Initial-password recovery uses `/api/v1/auth/change-initial-password`. It verifies
-the current password, requires the stored initial-password flag, updates the password,
-and revokes the user's active sessions.
-
-MFA HTTP endpoints use the same `/api/v1/auth` namespace. A password login for an
-account that requires MFA returns a short-lived challenge; the client completes it
-with `POST /api/v1/auth/mfa/verify`. Authenticated administrators can enroll a TOTP factor,
-verify enrollment, rotate recovery codes, update a user's MFA policy, and create or
-verify a session-bound step-up challenge through the corresponding `/mfa/*` endpoints.
-Recovery codes and TOTP secrets are returned only from the enrollment or rotation
-request that creates them.
-
-API Key 管理使用 `/api/v1/api-keys`。创建、读取、轮换和撤销分别需要 `api-key:create`、
-`api-key:read`、`api-key:rotate` 和 `api-key:revoke`。密钥使用 `ks_live_<prefix>_<secret>`
-格式，明文只在创建或轮换响应中返回；数据库只保存 SHA-256 摘要。每次 API Key 认证都会
-把密钥批准范围与用户当前权限求交集。
-
-Administrator monitoring endpoints now cover ETS cache metrics at
-`/api/v1/monitor/cacheInfo`, BEAM host metrics at `/api/v1/monitor/serverInfo`,
-current online sessions backed by PostgreSQL at `/api/v1/monitor/onlineUsers`,
-and forced logout at `DELETE /api/v1/monitor/onlineUser/:tokenId`.
-
-Scheduled job management is available through `/api/v1/jobs`, including
-allow-listed invocation targets, job definition CRUD, enable/disable status,
-manual execution, and execution logs at `/api/v1/jobs/logs`. Manual execution
-uses the same persisted log format that the scheduler will use for automatic
-Cron triggers.
-
-RSA public-key endpoints use ETS-backed per-node rate limits. Notice creation uses
-a per-user repeat-submission guard;
-expired authentication sessions are removed by an OTP worker.
-
-The LiveView login page is available at `/`. It keeps the authenticated user
-and refresh session on the LiveView process and provides a server-side logout
-action. The dashboard is split into organization, account, system, and
-operations components, covering departments, posts, roles, menus, users,
-profiles, configuration, dictionaries, notices, logs, scheduled jobs, and
-monitoring. Phoenix and LiveView browser assets are served from their Mix
-dependencies, so the page does not need a separate Node.js build step. Every
-source file is kept at 600 lines or fewer and the limit is checked by CI.
-
-## 页面和接口验收
-
-LiveView 管理壳从 `/` 登录页进入，使用侧边导航访问运行监控、用户、角色、部门、岗位、菜单与权限、API Key、接口文档、配置、字典、通知、登录日志、操作审计、定时任务和个人资料。通知铃铛只显示当前用户的站内通知，点击列表项后显示通知详情。
-
-操作审计记录业务写入、导入、导出和手动任务执行等已登记操作。列表显示操作人、业务动作、目标资源 ID、来源和操作结果。普通查询和调度器空轮询不写入操作审计，定时任务的执行结果在任务日志中查看。旧授权记录仍可查询，并标记为“旧版授权检查”。
-
-JSON API 统一使用 `/api/v1` 前缀和 `{success, data, message, error}` 响应结构。登录和刷新使用 `data.accessToken`、`data.refreshToken`，API Key 只在创建或轮换响应中返回明文。业务错误使用唯一业务错误码，HTTP 状态码保持接口约定不变。
-
-发布前至少执行以下检查：
-
-```bash
+mix deps.get
+git diff --exit-code -- mix.lock
+mix hex.audit
+mix compile --warnings-as-errors
 mix format --check-formatted
 mix check.source_lines
-MIX_ENV=test mix compile --warnings-as-errors
-mix hex.audit
 node --test test/js/phx_confirm.test.mjs
 mix test --cover
 mix test --only integration
-```
+~~~
 
-发布工作流还会验证正式标签、数据库迁移可重复执行、备份恢复、认证、刷新令牌轮换、JWK、API Key 范围、文件和健康检查，随后执行镜像 smoke、Cosign、SBOM、provenance 和 GitHub Release 资产核验。公网 IdP、硬件 Passkey、多节点恢复、生产 TLS/代理链和生产发布窗口仍需在目标环境单独验收。
+默认测试覆盖率门槛为 60%，每个源码文件不得超过 600 行。部分权限故障测试需要在隔离测试数据库中临时创建和切换角色；不要在生产数据库授予相应测试权限。
 
-## PostgreSQL and ETS configuration
+## 部署与发行
 
-Development and test configuration reads `POSTGRES_*` environment variables.
-Dictionary lookups by type use ETS with a five-minute TTL; writes invalidate
-the corresponding key. Refresh token sessions are stored in the PostgreSQL
-`auth_sessions` table, so sessions survive application restarts and can be
-shared by multiple application instances. Production releases require
-`DATABASE_URL` and `SECRET_KEY_BASE` from the runtime environment. Production
-authentication also requires the PEM encoded
-`JWT_PRIVATE_KEY` value; `JWT_PUBLIC_KEY` is optional and is derived from the
-private key when omitted. The private key signs JWTs and decrypts RSA login
-passwords. Development generates an ephemeral RSA key pair when those values
-are omitted. No database password is committed to the repository.
+正式发行由稳定版本 Tag 触发，生成 GitHub Release、GHCR 镜像、软件物料清单（SBOM）、构建来源证明（provenance）和 Cosign 签名。
 
-ETS is local to one BEAM node and is used only for data that can be rebuilt,
-such as captcha challenges and dictionary/configuration caches. The session
-table remains the source of truth for authentication and online-user control.
+v1.1.6 的正式镜像为 `ghcr.io/bruceblink/keystone-phoenix:1.1.6`。生产部署使用 [Release](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.6) 中记录并完成核验的不可变摘要，不使用可漂移的版本标签。先配置生产环境变量、备份数据库及资源目录，再按照 [部署手册](docs/04-deployment-runbook.md) 执行迁移、启动和验收。
 
-The seeded development users use password `123456`; replace those credentials
-before exposing a deployment outside local development. The built-in `admin`
-account is marked to require a password change before it receives an authenticated session.
+~~~bash
+docker pull ghcr.io/bruceblink/keystone-phoenix:1.1.6
+~~~
+
+当前主线测试成功后自动部署到 [Fly.io 管理入口](https://dash.likanug.top)。Fly.io 使用远程构建器并在启动前执行迁移；主线构建与 GHCR 正式镜像是独立交付链路，不能假设两者是同一二进制。
+
+Fly.io 例行探针仅检查 ETS 和文件目录，完整数据库就绪检查由 `/api/v1/health/ready` 提供。生产密钥、数据库连接和上传目录的配置详见部署手册；公网 OIDC、真实硬件 Passkey、生产代理链和多节点恢复仍需在目标环境验收。
+
+## 开发路线
+
+- [x] S0：既有授权和会话修复收敛。
+- [x] S1.1：角色变更意图与授权一致性。
+- [x] S1.2：管理读取的主体权限与数据范围。
+- [ ] S1.3：多角色管理员保护；删除、停用和事务修复已验收，角色撤销保护待完成。
+- [ ] S1.4：角色关联查询故障时默认拒绝。
+- [ ] S2：会话与事务一致性。
+- [ ] S3：统一认证授权策略。
+- [ ] S4：ForgeLab 身份接入。
+- [ ] S5：管理页面业务闭环。
+- [ ] S6：资源与性能治理。
+- [ ] S7：生产可靠性。
+
+阶段退出条件、验收记录和优先级以 [开发计划](docs/01-development-plan.md) 为准；版本号、正式 Tag、发行门禁及失败处理以 [Release 发布规范](docs/release-policy.md) 为准。
+
+## 项目文档
+
+- [开发计划](docs/01-development-plan.md)
+- [身份认证与授权架构](docs/08-auth-authorization-parity-architecture.md)
+- [Native 与 Phoenix 接口验收矩阵](docs/09-native-phoenix-interface-acceptance-matrix.md)
+- [Admin Web 后端互换验收](docs/10-admin-web-backend-interchangeability-acceptance.md)
+- [业务错误码目录](docs/11-business-error-code-catalog.md)
+- [ForgeLab 集成指南](docs/12-forgelab-integration.md)
+- [Neon 数据库成本优化](docs/13-neon-database-cost-optimization.md)
+- [部署手册](docs/04-deployment-runbook.md)
+- [Release 发布规范](docs/release-policy.md)
+- [v1.1.6 发行说明](docs/14-release-v1.1.6.md)
+- [变更记录](CHANGELOG.md)

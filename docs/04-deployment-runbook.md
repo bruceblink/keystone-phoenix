@@ -28,7 +28,7 @@ curl --fail https://dash.likanug.top/api/v1/health/ready
 
 ## 构建和迁移
 
-GitHub Actions 为正式版本标签构建并发布 GHCR 镜像。发布状态以 [GitHub Releases](https://github.com/bruceblink/keystone-phoenix/releases) 为准，[Release 发布规范](release-policy.md) 定义验收门禁。镜像标签省略 `v` 前缀。以下以 v1.1.6 为例；只有对应 Release 与完整验收存在时才安装。生产应使用 Release Notes 的不可变摘要，核对仓库、签名、SBOM 和 provenance 后再启动。
+GitHub Actions 为正式版本标签构建并发布 GHCR 镜像。发布状态以 [GitHub Releases](https://github.com/bruceblink/keystone-phoenix/releases) 为准，[Release 发布规范](release-policy.md) 定义验收门禁。镜像标签省略 `v` 前缀。v1.1.6 已正式发布；详见 [GitHub Release](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.6)。生产应使用 Release 中的不可变摘要，核对仓库、签名、SBOM 和 provenance 后再启动。独立签名复验尚待完成，详见本版发行说明。
 
 ```bash
 image=ghcr.io/bruceblink/keystone-phoenix:1.1.6
@@ -58,7 +58,7 @@ docker run --rm \
 
 从 `v1.0.0` 升级时，迁移 `20261206140000` 将 `sys_operation_log.username` 扩展到 64 个字符。保留已有数据，待迁移成功后启动新版本。遇到表锁超时，先检查正在占用审计表的事务，待事务结束后重试部署。
 
-从 v1.1.5 升级到 v1.1.6 的候选差异没有新增数据库迁移；仍须执行迁移和启动检查，先备份数据库及上传目录。对于显式拒绝的权限或范围，不通过恢复旧版本的越权读取行为处理；重新配置正确权限及数据范围。单节点、既有代理链和密钥要求保持不变。Neon 维护定时器与本地探针的代价和恢复配置见 [数据库成本优化](13-neon-database-cost-optimization.md)。
+从 v1.1.5 升级到 v1.1.6 的正式发行差异没有新增数据库迁移；仍须执行迁移和启动检查，先备份数据库及上传目录。对于显式拒绝的权限或范围，不通过恢复旧版本的越权读取行为处理；重新配置正确权限及数据范围。单节点、既有代理链和密钥要求保持不变。Neon 维护定时器与本地探针的代价和恢复配置见 [数据库成本优化](13-neon-database-cost-optimization.md)。
 
 ## 启动和验收检查
 

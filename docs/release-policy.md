@@ -10,7 +10,7 @@
 
 计划路线（版本号是目标，实际按照变更与紧急程度调整）：
 
-- v1.1.6：S0、S1.1、S1.2、S1.3 已验收删除保护切片，以及已合并的依赖与数据库优化。
+- v1.1.6（已发布）：S0、S1.1、S1.2、S1.3 已验收删除保护首个切片，以及已合并的依赖与数据库优化。
 - v1.1.7：S1.3 与 S1.4 安全收敛。
 - v1.1.8：S2 会话与事务一致性。
 - v1.2.0：S3 统一认证授权与 S4 ForgeLab 接入。
@@ -44,3 +44,5 @@ main 通过 CI 后仍由 Fly.io 远程构建部署；GHCR/Release 是独立发�
 截至 v1.1.6 准备前：正式发行 v1.1.0、v1.1.3、v1.1.5；v1.1.1、v1.1.2、v1.1.4 已存在 Tag 但无对应 Release，分别因 [测试失败](https://github.com/bruceblink/keystone-phoenix/actions/runs/47893757102)、[镜像 smoke 失败](https://github.com/bruceblink/keystone-phoenix/actions/runs/47966306201)、[测试失败](https://github.com/bruceblink/keystone-phoenix/actions/runs/48659114537)。保留原记录，不补发被后续版本替代的失败版本。
 
 v1.1.5 的 [正式发布 CI](https://github.com/bruceblink/keystone-phoenix/actions/runs/48663595311) 成功，正式镜像 digest 为 sha256:6ae97d5f3337c68a98b6d72ad222c1ca60536db894812bf449fbe3360d3f5e44。后续实际状态以最新 Release 和各版本验收记录为准。
+
+v1.1.6 于 2026-12-13 正式发布，[发布 CI 49061696746](https://github.com/bruceblink/keystone-phoenix/actions/runs/49061696746) 成功。发行状态为 PUBLISHED，正式镜像摘要及关联证明存在性已独立核验，独立签名复验尚未完成。完整发行记录及边界见 [v1.1.6 发行说明](14-release-v1.1.6.md)。
