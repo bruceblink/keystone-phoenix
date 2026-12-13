@@ -62,14 +62,14 @@ defmodule KeystonePhoenix.UserAdministratorProtectionTest do
     # 仅第二个用户的撤销失败；第一个用户及其会话也必须回滚。
     Repo.query!("""
     CREATE FUNCTION reject_batch_session_revoke() RETURNS trigger
-    LANGUAGE plpgsql AS $
+    LANGUAGE plpgsql AS $guard$
     BEGIN
       IF OLD.user_id = '#{second.user_id}'::uuid AND NEW.active = false THEN
         RAISE EXCEPTION 'injected batch session revocation failure';
       END IF;
       RETURN NEW;
     END;
-    $
+    $guard$
     """)
 
     Repo.query!("""
