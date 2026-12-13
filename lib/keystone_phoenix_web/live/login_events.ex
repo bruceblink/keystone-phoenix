@@ -556,7 +556,10 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
   defp step_up_error(:invalid_challenge), do: "MFA 验证请求已失效，请重新开始"
   defp step_up_error(:rate_limited), do: "MFA 验证尝试过于频繁，请稍后重试"
   defp step_up_error(:invalid_token), do: "登录状态已失效，请重新登录"
-  defp step_up_error(:unavailable), do: "认证服务暂不可用，请稍后重试"
+
+  defp step_up_error(reason) when reason in [:unavailable, :authorization_unavailable],
+    do: "认证服务暂不可用，请稍后重试"
+
   defp step_up_error(_reason), do: "二次认证失败，请重试"
 
   defp liveview_ip(socket), do: Map.get(socket.assigns, :remote_ip)

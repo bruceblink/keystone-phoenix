@@ -161,9 +161,13 @@ S1.4 首个切片验收补记：[PR #38](https://github.com/bruceblink/keystone-
 
 S1.4 第二个切片（PR #39 已通过完整 CI 并合并，主线复验以实际结果为准）：菜单读取和权限并集复用 RoleResolution，保留规范 Principal 的查询结果；读取失败返回 authorization_unavailable，兼容列表调用方抛出类型化错误而非空列表。菜单过滤入口返回 503；API Key 签发、轮换的事务边界将数据库连接及授权读取异常映射为不可用，认证故障不会作为无效凭据计数，HTTP 返回 503。19 项领域专项、15 项 HTTP 集成专项及 5 项 JavaScript 测试已通过。新增测试使用实际 SQL Sandbox 连接所有权错误和显式故障主体，不能替代事务中途的 PostgreSQL 故障注入及恢复矩阵。Bearer、登录和 LiveView 的其他错误传播仍待收敛，S1.4 不提前关闭。
 
-S1.4 第二个切片验收补记：[PR #39](https://github.com/bruceblink/keystone-phoenix/pull/39) 精确提交 86a81addad8657c2957f9f6598da3f6632f2ae0a 的 [CI 49086238131](https://github.com/bruceblink/keystone-phoenix/actions/runs/49086238131) 完整通过，本地与远端均为 617 项默认、220 项集成，覆盖率 64.85%。Rebase 合并至 3ac5d7d3fc663e2c84efc2d0dacccb7ae36da570，源分支已删除。[主线 CI 49089478525](https://github.com/bruceblink/keystone-phoenix/actions/runs/49089478525) 以实际结果为准。
+S1.4 第二个切片验收补记：[PR #39](https://github.com/bruceblink/keystone-phoenix/pull/39) 精确提交 86a81addad8657c2957f9f6598da3f6632f2ae0a 的 [CI 49086238131](https://github.com/bruceblink/keystone-phoenix/actions/runs/49086238131) 完整通过，本地与远端均为 617 项默认、220 项集成，覆盖率 64.85%。Rebase 合并至 3ac5d7d3fc663e2c84efc2d0dacccb7ae36da570，源分支已删除。[主线 CI 49089478525](https://github.com/bruceblink/keystone-phoenix/actions/runs/49089478525) 测试及 Fly.io 部署通过。
 
-S1.4 第三个切片（待精确提交完整 CI）：共享 Authenticate HTTP 守卫在需要授权时先解析 Principal；保留关联不可用错误，使用 Authz.authorize 决策区分允许、拒绝和不可用。多权限任选其一时保留确定允许优先，无允许且有不可用则返回 503；管理员限制、未登记动作拒绝、批量参数校验及既有数据范围检查保持不变。纯认证入口不额外要求角色读取。5 项守卫专项、25 项真实 HTTP 集成专项已通过。会话存储核验、目标范围二次读取故障、登录和 LiveView 错误传播及真实 PostgreSQL 事务中途故障矩阵仍需独立验收，S1.4 不提前关闭。
+S1.4 第三个切片（PR #40 已通过完整 CI 并合并，主线复验以实际结果为准）：共享 Authenticate HTTP 守卫在需要授权时先解析 Principal；保留关联不可用错误，使用 Authz.authorize 决策区分允许、拒绝和不可用。多权限任选其一时保留确定允许优先，无允许且有不可用则返回 503；管理员限制、未登记动作拒绝、批量参数校验及既有数据范围检查保持不变。纯认证入口不额外要求角色读取。5 项守卫专项、25 项真实 HTTP 集成专项已通过。会话存储核验、目标范围二次读取故障、登录和 LiveView 错误传播及真实 PostgreSQL 事务中途故障矩阵仍需独立验收，S1.4 不提前关闭。
+
+S1.4 第三个切片验收补记：[PR #40](https://github.com/bruceblink/keystone-phoenix/pull/40) 精确提交 ea0d79b524acb170cd8ef198860679deb9b052e1 的 [CI 49089833860](https://github.com/bruceblink/keystone-phoenix/actions/runs/49089833860) 完整通过，622 项默认、220 项集成测试成功，远端覆盖率 64.90%，本地 64.93%。Rebase 合并至 4165b14846bc188acfa2a105d4b9b16797de5d74，源分支已删除。[主线 CI 49090880634](https://github.com/bruceblink/keystone-phoenix/actions/runs/49090880634) 以实际结果为准。
+
+S1.4 第四个切片（待精确提交完整验收）：SessionAccess 提供结构化会话核验结果，非法 UUID、缺失或失效会话返回 invalid_token，连接与 PostgreSQL 查询故障返回 authorization_unavailable；布尔兼容接口默认拒绝。Auth 的 Bearer、会话上下文及 MFA step-up 保留故障分类。LiveView 在会话存储故障时阻止受保护操作、清除连接敏感缓存和本地令牌，保留深链接且不主动撤销共享服务端会话；故障页面不立即依赖数据库读取验证码，提示刷新重试。16 项领域及守卫专项、15 项真实 HTTP 集成专项通过。新增故障测试使用实际 SQL Sandbox 连接所有权错误及本地签名测试令牌；实际 PostgreSQL 事务中途故障矩阵、目标范围二次读取、登录和 LiveView 角色/权限快照查询的错误传播仍待完成。S1.4 不提前关闭。
 
 退出门禁：无角色分配权限主体不能改变关联；REST、LiveView、领域服务受限主体的数据范围一致；正向授权、非法输入、存储故障、批量回滚均有真实回归。
 

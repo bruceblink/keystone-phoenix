@@ -107,6 +107,9 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
           false
         )
 
+      {:error, :authorization_unavailable} ->
+        :unavailable
+
       _ ->
         :required
     end
@@ -183,6 +186,9 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
       {:error, :invalid_token} ->
         # 当前连接的访问令牌过期或被替换时，保留其他标签页共用的浏览器会话。
         expire_connection(socket)
+
+      {:error, :authorization_unavailable} ->
+        unavailable_connection(socket)
     end
   end
 
@@ -191,6 +197,9 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
     case Auth.authenticate_access_token(socket.assigns.access_token) do
       {:ok, user} ->
         {:ok, %{user: user, access_token: socket.assigns.access_token}}
+
+      {:error, :authorization_unavailable} = error ->
+        error
 
       {:error, :invalid_token} ->
         case BrowserSession.restore_after_permission_change(
@@ -204,6 +213,22 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
             {:error, :invalid_token}
         end
     end
+  end
+
+  defp unavailable_connection(socket) do
+    # 清理当前连接的敏感缓存，不执行 logout 或依赖数据库的验证码读取。
+    current_uri = socket.assigns[:current_uri] || "/"
+
+    socket =
+      socket
+      |> LoginState.reset()
+      |> assign(
+        current_uri: current_uri,
+        captcha_enabled: true,
+        login_error: "认证服务暂不可用，请刷新页面后重试"
+      )
+
+    {:halt, socket}
   end
 
   defp expire_connection(socket) do

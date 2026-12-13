@@ -4,29 +4,39 @@ defmodule KeystonePhoenix.Auth.SessionAccess do
   import Ecto.Query
 
   alias KeystonePhoenix.Auth.AuthSession
-  alias KeystonePhoenix.Repo
+  alias KeystonePhoenix.{Params, Repo}
   alias KeystonePhoenix.User.SysUser
 
   @recent_mfa_window_seconds 600
   @allowed_mfa_methods ["otp", "recovery"]
 
-  @doc "只核验当前会话绑定的 access token id。"
-  def active_access?(user_id, access_token_id)
-      when is_binary(user_id) and is_binary(access_token_id) do
-    now = DateTime.utc_now()
+  @doc "只核验当前会话绑定的 access token id；兼容布尔调用方默认拒绝。"
+  def active_access?(user_id, access_token_id),
+    do: check_active_access(user_id, access_token_id) == :ok
 
-    Repo.exists?(
-      from session in AuthSession,
-        where:
-          session.user_id == ^user_id and session.access_token_id == ^access_token_id and
-            session.active == true and is_nil(session.revoked_at) and
-            session.refresh_expires_at > ^now and session.idle_expires_at > ^now
-    )
+  @doc "保留会话不存在或失效与存储不可用的区别。"
+  def check_active_access(user_id, access_token_id) do
+    with {:ok, user_id} <- Params.parse_uuid(user_id),
+         {:ok, access_token_id} <- Params.parse_uuid(access_token_id) do
+      now = DateTime.utc_now()
+
+      active? =
+        Repo.exists?(
+          from session in AuthSession,
+            where:
+              session.user_id == ^user_id and session.access_token_id == ^access_token_id and
+                session.active == true and is_nil(session.revoked_at) and
+                session.refresh_expires_at > ^now and session.idle_expires_at > ^now
+        )
+
+      if active?, do: :ok, else: {:error, :invalid_token}
+    else
+      :error -> {:error, :invalid_token}
+    end
   rescue
-    _error -> false
+    _error in [DBConnection.ConnectionError, DBConnection.OwnershipError, Postgrex.Error] ->
+      {:error, :authorization_unavailable}
   end
-
-  def active_access?(_user_id, _access_token_id), do: false
 
   @doc "在会话行锁内替换 access token id，保留 refresh token 族和到期状态。"
   def replace_access_token(
