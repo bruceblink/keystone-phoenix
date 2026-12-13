@@ -583,5 +583,13 @@ defmodule KeystonePhoenix.Auth.ApiKey do
       {:ok, value} -> {:ok, value}
       {:error, reason} -> {:error, reason}
     end
+  rescue
+    _error in [
+      KeystonePhoenix.User.RoleResolution.UnavailableError,
+      DBConnection.ConnectionError,
+      DBConnection.OwnershipError,
+      Postgrex.Error
+    ] ->
+      {:error, :authorization_unavailable}
   end
 end

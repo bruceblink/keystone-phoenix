@@ -26,6 +26,12 @@ defmodule KeystonePhoenixWeb.Plugs.ApiKeyAuthenticate do
         |> Phoenix.Controller.json(ApiResponse.error(:permission_denied, "没有操作权限"))
         |> halt()
 
+      {:error, :authorization_unavailable} ->
+        conn
+        |> put_status(:service_unavailable)
+        |> Phoenix.Controller.json(ApiResponse.error(:authorization_unavailable, "授权服务暂不可用"))
+        |> halt()
+
       _ ->
         conn
         |> put_status(:unauthorized)

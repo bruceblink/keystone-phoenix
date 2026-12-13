@@ -11,6 +11,12 @@ defmodule KeystonePhoenix.User.RoleResolution do
   end
 
   @spec resolve(map()) :: {:ok, list()} | {:error, :authorization_unavailable}
+  def resolve(%{__struct__: KeystonePhoenix.Authz.Principal, role_lookup: :ok, roles: roles}),
+    do: {:ok, roles}
+
+  def resolve(%{__struct__: KeystonePhoenix.Authz.Principal}),
+    do: {:error, :authorization_unavailable}
+
   def resolve(user) when is_map(user) do
     case Params.parse_uuid(value(user, :user_id, "userId")) do
       {:ok, user_id} ->

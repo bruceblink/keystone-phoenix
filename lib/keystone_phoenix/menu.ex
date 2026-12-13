@@ -206,6 +206,15 @@ defmodule KeystonePhoenix.Menu do
   @spec permissions_for_user(map()) :: [String.t()]
   def permissions_for_user(user), do: RoleAccess.permissions(user)
 
+  @doc "返回菜单查询结果，保留授权存储故障。"
+  def menus_for_user_result(user) do
+    with {:ok, rows} <- RoleAccess.menu_rows_result(user),
+         do: {:ok, Enum.map(rows, &menu_to_map/1)}
+  end
+
+  @doc "返回当前权限或明确的授权不可用错误。"
+  def permissions_for_user_result(user), do: RoleAccess.permissions_result(user)
+
   @doc "Builds the authenticated user's router tree."
   def routers_for_user(user) do
     menus_for_user(user)
