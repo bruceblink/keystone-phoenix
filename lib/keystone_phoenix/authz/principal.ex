@@ -6,7 +6,7 @@ defmodule KeystonePhoenix.Authz.Principal do
   capability comes only from the catalog permission `permission:manage`.
   """
 
-  alias KeystonePhoenix.User.RoleMembership
+  alias KeystonePhoenix.User.RoleResolution
 
   @enforce_keys []
   defstruct subject_id: nil,
@@ -15,6 +15,7 @@ defmodule KeystonePhoenix.Authz.Principal do
             credential_type: "PASSWORD",
             credential_id: nil,
             roles: [],
+            role_lookup: :ok,
             tenant_id: nil,
             department_id: nil,
             session_id: nil,
@@ -33,6 +34,7 @@ defmodule KeystonePhoenix.Authz.Principal do
           credential_type: String.t() | nil,
           credential_id: term(),
           roles: list(),
+          role_lookup: :ok | {:error, :authorization_unavailable},
           tenant_id: term(),
           department_id: term(),
           session_id: term(),
@@ -54,6 +56,7 @@ defmodule KeystonePhoenix.Authz.Principal do
     session_id = value(user, :session_id, "sessionId")
     user_id = value(user, :user_id, "userId")
     subject_id = value(user, :subject_id, "subjectId") || user_id
+    {roles, role_lookup} = resolve_roles(user)
 
     scope_subject_id =
       if credential_type == "API_KEY", do: user_id, else: user_id || subject_id
@@ -64,7 +67,8 @@ defmodule KeystonePhoenix.Authz.Principal do
       subject_type: value(user, :subject_type, "subjectType") || subject_type(credential_type),
       credential_type: credential_type,
       credential_id: credential_id(user, credential_type, session_id),
-      roles: roles(user),
+      roles: roles,
+      role_lookup: role_lookup,
       tenant_id: value(user, :tenant_id, "tenantId"),
       department_id: value(user, :dept_id, "deptId"),
       session_id: session_id,
@@ -82,6 +86,9 @@ defmodule KeystonePhoenix.Authz.Principal do
 
   @doc "Returns the original user map used by the legacy policy adapter."
   @spec to_user(map() | t()) :: map()
+  def to_user(%__MODULE__{role_lookup: {:error, :authorization_unavailable}}),
+    do: raise(RoleResolution.UnavailableError)
+
   def to_user(%__MODULE__{raw: raw}) when is_map(raw) and map_size(raw) > 0, do: raw
 
   def to_user(%__MODULE__{} = principal) do
@@ -139,32 +146,27 @@ defmodule KeystonePhoenix.Authz.Principal do
 
   @doc "Returns whether a principal has administrator status."
   # API Key scope 只授权具体接口，不授予全局管理员身份。
-  def admin?(user) when is_map(user),
-    do: not api_key?(user) and "permission:manage" in List.wrap(permissions(user))
+  def admin?(user) when is_map(user) do
+    subject = from_user(user)
+
+    roles_available?(subject) and not api_key?(subject) and
+      "permission:manage" in List.wrap(subject.permissions)
+  end
 
   def admin?(_user), do: false
 
-  defp roles(user) do
-    case membership_roles(user) do
-      [] -> legacy_roles(user)
-      role_ids -> role_ids
-    end
-  end
+  @doc "规范角色关联查询是否成功；故障状态必须优先于权限快照。"
+  def roles_available?(%__MODULE__{role_lookup: :ok}), do: true
+  def roles_available?(%__MODULE__{}), do: false
 
-  # 关联表已存在时优先读取全部角色；旧字段仍作为迁移期间的回退来源。
-  defp membership_roles(user) do
-    case value(user, :user_id, "userId") do
-      user_id when is_binary(user_id) -> RoleMembership.list_role_ids_for_user(user_id)
-      _ -> []
-    end
-  rescue
-    _error -> []
-  end
+  @doc "用于旧列表型策略调用方，禁止故障主体退化为正常空角色。"
+  def roles!(%__MODULE__{role_lookup: :ok, roles: roles}), do: roles
+  def roles!(%__MODULE__{}), do: raise(RoleResolution.UnavailableError)
 
-  defp legacy_roles(user) do
-    case value(user, :role_id, "roleId") do
-      nil -> List.wrap(value(user, :roles, "roles"))
-      role_id -> [role_id]
+  defp resolve_roles(user) do
+    case RoleResolution.resolve(user) do
+      {:ok, roles} -> {roles, :ok}
+      {:error, :authorization_unavailable} = error -> {[], error}
     end
   end
 

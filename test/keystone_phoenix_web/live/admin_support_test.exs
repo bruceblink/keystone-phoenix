@@ -1,5 +1,5 @@
 defmodule KeystonePhoenixWeb.Live.AdminSupportTest do
-  use ExUnit.Case, async: true
+  use KeystonePhoenix.DataCase, async: true
 
   alias KeystonePhoenixWeb.Live.AdminSupport
   alias KeystonePhoenixWeb.Live.AdminReadSupport

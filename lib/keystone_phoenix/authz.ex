@@ -28,14 +28,14 @@ defmodule KeystonePhoenix.Authz do
     subject = Principal.from_user(principal)
 
     cond do
-      permission == "" ->
+      permission == "" or not Principal.roles_available?(subject) ->
         false
 
       is_list(subject.permissions) ->
         PermissionCatalog.registered?(permission) and permission in subject.permissions
 
       true ->
-        PolicyStore.allowed?(Principal.to_user(subject), permission)
+        PolicyStore.allowed?(subject, permission)
     end
   rescue
     _error -> false
@@ -110,7 +110,7 @@ defmodule KeystonePhoenix.Authz do
     subject = Principal.from_user(principal)
 
     decision =
-      case PolicyStore.allowed_decision?(Principal.to_user(subject), permission) do
+      case PolicyStore.allowed_decision?(subject, permission) do
         :allow ->
           case scope_decision(subject, resource, context) do
             true -> :ok
