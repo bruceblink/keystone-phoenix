@@ -32,4 +32,4 @@
 3. 精确提交完整 CI、审查、串行合并、主线复验和部署。上线后以 `pg_stat_statements` 的任务定义查询调用增量除以实际观测时长，与上线前速率对照。不得重置生产 SQL 统计或写入测试任务。
 4. 后续核对无效会话统计、readiness 探测、过期清理和高频审计；仅依据真实测量决定下一项，不直接关闭安全审计或修改 Neon 计算配置。
 
-当前状态：60 秒版本 CI 48914436769 已通过；按用户最新要求调整为 600 秒，新的精确提交待完整 CI 和生产复验。生产用量细节保留在授权的只读核查记录，不在仓库公开。
+当前状态：600 秒空任务复查与后台维护切片已通过 [PR #21](https://github.com/bruceblink/keystone-phoenix/pull/21) 合并，独立公网探针调整由 [PR #22](https://github.com/bruceblink/keystone-phoenix/pull/22) 合并。包含两项变更的 [主线 CI 48927496645](https://github.com/bruceblink/keystone-phoenix/actions/runs/48927496645) 和 [S1.2 最终主线 CI 49044881482](https://github.com/bruceblink/keystone-phoenix/actions/runs/49044881482) 完整测试及 Fly.io 部署已成功，纳入 v1.1.6 候选。未取得独立生产 CU-hours、自动休眠比例及费用实测数据；不能宣称实际成本下降。S6 完整性能验收仍待执行。生产用量细节保留在授权的只读核查记录，不在仓库公开。

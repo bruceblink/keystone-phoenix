@@ -28,12 +28,16 @@ curl --fail https://dash.likanug.top/api/v1/health/ready
 
 ## 构建和迁移
 
-GitHub Actions 为正式版本标签构建并发布 GHCR 镜像。发布流程核验标签、签名、镜像启动和数据库恢复。镜像标签省略 `v` 前缀。以下命令以 `v1.1.3` 为例；使用前确认该版本已完成 GitHub Release 验收。
+GitHub Actions 为正式版本标签构建并发布 GHCR 镜像。发布状态以 [GitHub Releases](https://github.com/bruceblink/keystone-phoenix/releases) 为准，[Release 发布规范](release-policy.md) 定义验收门禁。镜像标签省略 `v` 前缀。以下以 v1.1.6 为例；只有对应 Release 与完整验收存在时才安装。生产应使用 Release Notes 的不可变摘要，核对仓库、签名、SBOM 和 provenance 后再启动。
 
 ```bash
-image=ghcr.io/bruceblink/keystone-phoenix:1.1.3
+image=ghcr.io/bruceblink/keystone-phoenix:1.1.6
 docker pull "$image"
+docker image inspect "$image" --format '{{json .RepoDigests}}'
+# 将 image 设置为已核验的 ghcr.io/bruceblink/keystone-phoenix@sha256:... 再执行后续命令。
 ```
+
+v1.1.6 的功能范围、依赖变更、测试证据与升级限制见 [发行说明](14-release-v1.1.6.md)。main 的 Fly.io 自动构建与 GHCR 正式镜像是两条交付链路；当前并未保证生产镜像等于正式镜像摘要，按签名摘要部署由 S7 单独验收。
 
 默认从 Docker Hub 官方地址读取 Elixir 和 Debian 基础镜像，从 Hex 官方地址读取依赖，并在两个阶段从 Debian 官方软件源读取软件包。Hex 包继续按 `mix.lock` 校验，Debian 软件包继续验证软件源签名。
 
@@ -53,6 +57,8 @@ docker run --rm \
 迁移脚本只执行尚未完成的 Ecto migration，重复执行是安全的。新数据库需要显式执行种子数据；生产环境不要直接使用开发种子密码。
 
 从 `v1.0.0` 升级时，迁移 `20261206140000` 将 `sys_operation_log.username` 扩展到 64 个字符。保留已有数据，待迁移成功后启动新版本。遇到表锁超时，先检查正在占用审计表的事务，待事务结束后重试部署。
+
+从 v1.1.5 升级到 v1.1.6 的候选差异没有新增数据库迁移；仍须执行迁移和启动检查，先备份数据库及上传目录。对于显式拒绝的权限或范围，不通过恢复旧版本的越权读取行为处理；重新配置正确权限及数据范围。单节点、既有代理链和密钥要求保持不变。Neon 维护定时器与本地探针的代价和恢复配置见 [数据库成本优化](13-neon-database-cost-optimization.md)。
 
 ## 启动和验收检查
 
@@ -106,4 +112,4 @@ pg_restore --clean --if-exists --dbname=keystone_restore_check keystone-*.dump
 
 先停止新容器并保留数据库和上传目录，再启动上一版本镜像。不要回滚已经执行过的迁移，除非对应 migration 有经过验证的 down 操作；优先使用向前兼容的应用版本修复。认证会话表保留，必要时用户重新登录即可。
 
-回滚 `v1.1.2` 时可保留已扩展的审计用户名列。`v1.0.0` 可以读取该列。升级和回滚均保留原数据库和资源卷。
+从 v1.1.6 回退时先确认上一可用签名摘要、数据库兼容性和文件目录备份。v1.1.5 不包含本次授权安全修复，回退会重新暴露已修复风险，优先向前修复；必须回退时记录审批、风险、影响范围及恢复计划。不得移动历史 Tag 或覆盖已发布摘要。历史 1.1.2 的审计用户名列扩展不需要回退；升级和回滚均保留原数据库和资源卷。
