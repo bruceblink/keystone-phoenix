@@ -2,7 +2,8 @@
 
 ## 尚未发行（Unreleased，目标 v1.1.7）
 
-- S1.4 第七个切片候选：角色元数据授权区分明确拒绝与策略存储不可用，领域写入、HTTP 与 LiveView 保留结构化错误；普通字段编辑、管理员及委托管理权限边界保持原契约。新增 5 项专项回归，本地完整快速配置测试通过，远端完整验收待完成。
+- S1.4 第八个切片候选：角色与菜单元数据复用三态授权决策，菜单领域创建和更新入口直接执行元数据门禁，HTTP 与 LiveView 保留不可用错误。新增 6 项领域回归，实际数据库验证基础菜单权限不能修改绑定，普通字段编辑和委托管理保持既有契约；待完整验收。
+- S1.4 第七个切片：角色元数据授权区分明确拒绝与策略存储不可用，领域写入、HTTP 与 LiveView 保留结构化错误；普通字段编辑、管理员及委托管理权限边界保持原契约。新增 5 项专项回归，[PR #48](https://github.com/bruceblink/keystone-phoenix/pull/48) 已通过完整 CI 并合并。
 - 第二轮 CI 优化候选：常规 PR/main 测试使用测试专用 bcrypt 成本 4，保留本地默认、手动完整验证、正式发行及新增真实认证回归的成本 12；测试/开发配置单独变化不重复部署。[PR #46](https://github.com/bruceblink/keystone-phoenix/pull/46) 已通过完整 CI 并合并。
 - Passkey 依赖维护：[Issue #45](https://github.com/bruceblink/keystone-phoenix/issues/45) 移除已退役的 ithibati 0.11.0，直接使用原锁定的 wax_ 0.7.0；保留账户、凭据、Challenge、现有 COSE 公钥序列化和 HTTP 契约。历史迁移改为等价 PostgreSQL DDL，已应用数据库无需执行新迁移。Hex 审计恢复通过，真实签名及 HTTP 回归与空库结构对比通过；[PR #47](https://github.com/bruceblink/keystone-phoenix/pull/47) 已通过完整 CI 并合并。
 - CI 优化：PR/main 触发路径白名单、稳定版本 Tag 精确匹配、仅 PR 可取消旧运行、按实际 Git 树决定 main 是否需要 Fly.io 部署，复用已严格编译结果并移除部署的完整历史获取与冗余版本输出。保留完整测试、安全、覆盖率及正式发布门禁；[PR #44](https://github.com/bruceblink/keystone-phoenix/pull/44) 已合并，主线测试及部署通过。

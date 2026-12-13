@@ -4,6 +4,7 @@ defmodule KeystonePhoenix.Menu do
   import Ecto.Query
 
   alias KeystonePhoenix.Audit
+  alias KeystonePhoenix.Authz
   alias KeystonePhoenix.Authz.Command
   alias KeystonePhoenix.Authz.SysMenuPermission
   alias KeystonePhoenix.Authz.SysPermission
@@ -92,7 +93,9 @@ defmodule KeystonePhoenix.Menu do
   def create_menu(attrs, options)
 
   def create_menu(attrs, options) when is_map(attrs) and is_list(options) do
-    with :ok <- Command.authorize_resource(options, "menu:create", :menu) do
+    with :ok <- Command.authorize_resource(options, "menu:create", :menu),
+         {:ok, principal} <- Command.principal(options),
+         :ok <- Authz.authorize_menu_metadata(principal, attrs) do
       do_create_menu(attrs, Command.actor_id(options))
     end
   end
@@ -123,7 +126,9 @@ defmodule KeystonePhoenix.Menu do
   def update_menu(id, attrs, options)
 
   def update_menu(id, attrs, options) when is_map(attrs) and is_list(options) do
-    with :ok <- Command.authorize_resource(options, "menu:update", :menu) do
+    with :ok <- Command.authorize_resource(options, "menu:update", :menu),
+         {:ok, principal} <- Command.principal(options),
+         :ok <- Authz.authorize_menu_metadata(principal, attrs) do
       do_update_menu(id, attrs, Command.actor_id(options))
     end
   end

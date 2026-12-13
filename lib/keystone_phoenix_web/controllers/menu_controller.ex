@@ -89,23 +89,19 @@ defmodule KeystonePhoenixWeb.MenuController do
   def create(conn, params) do
     params = ManagementContract.menu_params(params)
 
-    if Authz.menu_metadata_allowed?(conn.assigns.current_user, params) do
-      case Menu.create_menu(params,
+    with :ok <- Authz.authorize_menu_metadata(conn.assigns.current_user, params),
+         {:ok, menu} <-
+           Menu.create_menu(params,
              authorization: %{
                principal: conn.assigns.current_user,
                permission: "menu:create"
              }
            ) do
-        {:ok, menu} ->
-          conn
-          |> put_status(:created)
-          |> json(ApiResponse.ok(Menu.menu_to_map(menu) |> ManagementContract.menu()))
-
-        {:error, reason} ->
-          render_error(conn, reason)
-      end
+      conn
+      |> put_status(:created)
+      |> json(ApiResponse.ok(Menu.menu_to_map(menu) |> ManagementContract.menu()))
     else
-      render_error(conn, :permission_denied)
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
@@ -116,21 +112,17 @@ defmodule KeystonePhoenixWeb.MenuController do
       |> ManagementContract.menu_params()
       |> Map.drop(["code", "menuCode"])
 
-    if Authz.menu_metadata_allowed?(conn.assigns.current_user, params) do
-      case Menu.update_menu(menu_id, params,
+    with :ok <- Authz.authorize_menu_metadata(conn.assigns.current_user, params),
+         {:ok, menu} <-
+           Menu.update_menu(menu_id, params,
              authorization: %{
                principal: conn.assigns.current_user,
                permission: "menu:update"
              }
            ) do
-        {:ok, menu} ->
-          json(conn, ApiResponse.ok(Menu.menu_to_map(menu) |> ManagementContract.menu()))
-
-        {:error, reason} ->
-          render_error(conn, reason)
-      end
+      json(conn, ApiResponse.ok(Menu.menu_to_map(menu) |> ManagementContract.menu()))
     else
-      render_error(conn, :permission_denied)
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
