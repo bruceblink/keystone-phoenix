@@ -62,55 +62,12 @@ defmodule KeystonePhoenix.Authz.PolicyStore do
     end
   end
 
-  defp scope_allowed_without_admin?(principal, :dept, target),
-    do: Permission.data_scope_allowed?(principal, :dept, target)
+  @doc "Returns the target-scope decision without discarding storage failures."
+  def scope_decision(principal, kind, target),
+    do: Permission.scope_decision(principal, kind, target)
 
-  defp scope_allowed_without_admin?(principal, :user, target),
-    do: Permission.data_scope_allowed?(principal, :user, target)
-
-  defp scope_allowed_without_admin?(principal, :users, target),
-    do: Permission.data_scope_users_allowed?(principal, target)
-
-  defp scope_allowed_without_admin?(principal, :user_update, {target_id, attrs}),
-    do: Permission.user_update_allowed?(principal, target_id, attrs)
-
-  defp scope_allowed_without_admin?(principal, :user_update, target),
-    do: Permission.user_update_allowed?(principal, target, %{})
-
-  defp scope_allowed_without_admin?(principal, :dept_create, target),
-    do: Permission.department_create_allowed?(principal, target)
-
-  defp scope_allowed_without_admin?(principal, :dept_update, {target_id, parent_id}),
-    do: Permission.department_update_allowed?(principal, target_id, parent_id)
-
-  defp scope_allowed_without_admin?(principal, :dept_update, target),
-    do: Permission.department_update_allowed?(principal, target, nil)
-
-  defp scope_allowed_without_admin?(_principal, _kind, _target), do: false
-
-  def scope_allowed?(principal, :self, target) do
-    subject = Principal.from_user(principal)
-    user = Principal.to_user(subject)
-
-    # 本人请求不依赖角色查询；访问其他主体时，只由 ALL/TENANT 数据范围放行。
-    with {:ok, subject_id} <- Params.parse_uuid(subject.subject_id),
-         {:ok, target_id} <- Params.parse_uuid(target) do
-      subject_id == target_id or
-        Enum.any?(Permission.active_data_scopes(user), &(&1 in ["ALL", "TENANT"]))
-    else
-      _ -> false
-    end
-  end
-
-  def scope_allowed?(_principal, :none, _target), do: true
-
-  def scope_allowed?(principal, kind, target) do
-    subject = Principal.from_user(principal)
-    user = Principal.to_user(subject)
-
-    # 权限管理能力不能扩大数据范围；旧策略按角色读取 role_id、dept_id 和 user_id。
-    scope_allowed_without_admin?(user, kind, target)
-  end
+  def scope_allowed?(principal, kind, target),
+    do: scope_decision(principal, kind, target) == :ok
 
   @doc "Checks whether a role write may change permission metadata."
   def role_metadata_allowed?(principal, attrs),

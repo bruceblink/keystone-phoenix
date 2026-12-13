@@ -148,6 +148,20 @@ defmodule KeystonePhoenix.PermissionTest do
     assert Permission.user_update_allowed?(actor, other_user.user_id, %{})
     refute Permission.user_update_allowed?(actor, outside_user.user_id, %{})
 
+    # 结构化范围决策与既有布尔接口保持同一正常读取语义。
+    assert :ok = Authz.authorize_scope(actor, :dept, parent.dept_id)
+    assert {:error, :data_scope_denied} = Authz.authorize_scope(actor, :dept, outside.dept_id)
+    assert :ok = Authz.authorize_scope(actor, :users, [parent_user.user_id, other_user.user_id])
+
+    assert {:error, :data_scope_denied} =
+             Authz.authorize_scope(actor, :users, [parent_user.user_id, outside_user.user_id])
+
+    assert :ok =
+             Authz.authorize_scope(actor, :user_update, other_user.user_id, %{attrs: %{}})
+
+    assert {:error, :data_scope_denied} =
+             Authz.authorize_scope(actor, :user_update, outside_user.user_id, %{attrs: %{}})
+
     Repo.delete_all(
       from membership in SysUserRole,
         where: membership.user_id == ^actor.user_id and membership.role_id == ^custom_role.role_id

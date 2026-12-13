@@ -112,10 +112,7 @@ defmodule KeystonePhoenix.Authz do
     decision =
       case PolicyStore.allowed_decision?(subject, permission) do
         :allow ->
-          case scope_decision(subject, resource, context) do
-            true -> :ok
-            false -> {:error, :data_scope_denied}
-          end
+          scope_decision(subject, resource, context)
 
         :deny ->
           {:error, :permission_denied}
@@ -135,50 +132,38 @@ defmodule KeystonePhoenix.Authz do
 
   @doc "Returns true when a subject may access a target in its data scope."
   @spec scope_allowed?(map() | Principal.t(), atom(), term(), map()) :: boolean()
-  def scope_allowed?(principal, kind, target, context \\ %{}) do
-    subject = Principal.to_user(Principal.from_user(principal))
+  def scope_allowed?(principal, kind, target, context \\ %{}),
+    do: authorize_scope(principal, kind, target, context) == :ok
+
+  @doc "区分明确的数据范围拒绝与策略或目标读取不可用。"
+  def authorize_scope(principal, kind, target, context \\ %{}) do
+    subject = Principal.from_user(principal)
     target = scope_target(kind, target, context)
-    PolicyStore.scope_allowed?(subject, kind, target)
+    PolicyStore.scope_decision(subject, kind, target)
   rescue
-    _error -> false
+    _error -> {:error, :authorization_unavailable}
   end
 
   defp scope_decision(principal, resource, context) when is_map(context) do
     case context_value(context, :scope, nil) do
       nil ->
-        true
+        :ok
 
       :none ->
-        true
+        :ok
 
-      {:dept, key} ->
-        scope_allowed?(principal, :dept, context_target(context, key, resource), context)
-
-      {:user, key} ->
-        scope_allowed?(principal, :user, context_target(context, key, resource), context)
-
-      {:users, key} ->
-        scope_allowed?(principal, :users, context_target(context, key, resource), context)
-
-      {:user_update, key} ->
-        attrs = context_value(context, :attrs, %{})
-
-        scope_allowed?(
-          principal,
-          :user_update,
-          context_target(context, key, resource),
-          Map.put(context, :attrs, attrs)
-        )
+      {kind, key} when kind in [:dept, :user, :users, :user_update] ->
+        authorize_scope(principal, kind, context_target(context, key, resource), context)
 
       kind when kind in [:dept, :user, :users, :user_update] ->
-        scope_allowed?(principal, kind, resource, context)
+        authorize_scope(principal, kind, resource, context)
 
       _scope ->
-        false
+        {:error, :data_scope_denied}
     end
   end
 
-  defp scope_decision(_principal, _resource, _context), do: false
+  defp scope_decision(_principal, _resource, _context), do: {:error, :data_scope_denied}
 
   defp scope_target(:user_update, target, context),
     do: {target, context_value(context, :attrs, %{})}
