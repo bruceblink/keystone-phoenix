@@ -228,6 +228,8 @@ defmodule KeystonePhoenix.User do
         {:error, reason} -> {:error, reason}
       end
     end
+  rescue
+    _error in [Postgrex.Error, DBConnection.ConnectionError] -> {:error, :unavailable}
   end
 
   @doc "Replaces a user's password and invalidates the active refresh session."
@@ -435,19 +437,23 @@ defmodule KeystonePhoenix.User do
   end
 
   defp delete_users_in_transaction(ids, actor_id) do
-    # 在第一次写入或会话撤销前验证整个批次。管理员保护不依赖首选角色的顺序。
-    users =
-      Enum.map(ids, fn user_id ->
-        case get_user(user_id) do
-          {:error, :not_found} ->
-            Repo.rollback(:not_found)
+    # 与登录和刷新保持相同锁序：先按 ID 获取账号锁，再锁定用户行。
+    Enum.each(Enum.sort(ids), &Session.lock_user/1)
 
-          {:ok, user} ->
-            if user.user_id == actor_id or RoleMembership.protected_admin?(user),
-              do: Repo.rollback(:protected_user),
-              else: user
-        end
-      end)
+    users =
+      Repo.all(
+        from(user in SysUser,
+          where: user.user_id in ^ids and user.deleted == false,
+          order_by: user.user_id,
+          lock: "FOR UPDATE"
+        )
+      )
+
+    if length(users) != length(ids), do: Repo.rollback(:not_found)
+
+    # 在第一次写入或撤销前，使用锁内重新读取的角色集合验证整个批次。
+    if Enum.any?(users, &(&1.user_id == actor_id or RoleMembership.protected_admin?(&1))),
+      do: Repo.rollback(:protected_user)
 
     Enum.each(users, fn user ->
       changeset = Ecto.Changeset.change(user, deleted: true)
@@ -455,7 +461,7 @@ defmodule KeystonePhoenix.User do
 
       case Repo.update(changeset) do
         {:ok, _deleted} ->
-          Session.revoke_account(user.user_id)
+          :ok = Session.revoke_account_in_transaction(user.user_id)
 
         {:error, _changeset} ->
           Repo.rollback(:update_failed)

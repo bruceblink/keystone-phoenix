@@ -54,6 +54,41 @@ defmodule KeystonePhoenix.UserAdministratorProtectionTest do
     refute Repo.get!(SysUser, protected.user_id).deleted
   end
 
+  test "a session revocation database failure rolls back the entire deletion batch" do
+    [first, second] = Enum.sort_by([insert_user(nil), insert_user(nil)], & &1.user_id)
+    {:ok, first_tokens} = Auth.login_plaintext(first.username, "Strong!123")
+    {:ok, second_tokens} = Auth.login_plaintext(second.username, "Strong!123")
+
+    # 仅第二个用户的撤销失败；第一个用户及其会话也必须回滚。
+    Repo.query!("""
+    CREATE FUNCTION reject_batch_session_revoke() RETURNS trigger
+    LANGUAGE plpgsql AS $
+    BEGIN
+      IF OLD.user_id = '#{second.user_id}'::uuid AND NEW.active = false THEN
+        RAISE EXCEPTION 'injected batch session revocation failure';
+      END IF;
+      RETURN NEW;
+    END;
+    $
+    """)
+
+    Repo.query!("""
+    CREATE TRIGGER reject_batch_session_revoke
+    BEFORE UPDATE ON auth_sessions
+    FOR EACH ROW EXECUTE FUNCTION reject_batch_session_revoke()
+    """)
+
+    assert {:error, :unavailable} =
+             User.delete_users([first.user_id, second.user_id], delete_options())
+
+    for user <- [first, second] do
+      refute Repo.get!(SysUser, user.user_id).deleted
+    end
+
+    assert {:ok, _context} = Auth.session_context(first_tokens.token)
+    assert {:ok, _context} = Auth.session_context(second_tokens.token)
+  end
+
   defp insert_role do
     %SysRole{}
     |> SysRole.changeset(%{

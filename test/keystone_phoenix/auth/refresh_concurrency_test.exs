@@ -252,6 +252,58 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
              end)
   end
 
+  test "deletion checks current administrator membership after waiting for the account lock" do
+    fixture = create_fixture()
+    lock_holder = hold_user_lock(fixture.user_id)
+    parent = self()
+    result_ref = make_ref()
+
+    on_exit(fn ->
+      release_lock_holder(lock_holder)
+      await_task(lock_holder)
+
+      with_unboxed(fn ->
+        Repo.delete_all(
+          from(membership in KeystonePhoenix.User.SysUserRole,
+            where: membership.user_id == ^fixture.user_id
+          )
+        )
+
+        Repo.delete_all(from(session in AuthSession, where: session.user_id == ^fixture.user_id))
+        Repo.delete_all(from(user in SysUser, where: user.user_id == ^fixture.user_id))
+      end)
+    end)
+
+    task =
+      spawn_monitor(fn ->
+        result =
+          with_unboxed(fn ->
+            User.delete_users([fixture.user_id],
+              authorization: %{principal: all_scope_principal(%{permissions: ["user:delete"]})}
+            )
+          end)
+
+        send(parent, {result_ref, result})
+      end)
+
+    assert :ok = await_advisory_waiters(1, System.monotonic_time(:millisecond) + 15_000)
+
+    with_unboxed(fn ->
+      admin = Repo.get_by!(KeystonePhoenix.Role.SysRole, role_key: "admin", deleted: false)
+
+      Repo.insert!(%KeystonePhoenix.User.SysUserRole{
+        user_id: fixture.user_id,
+        role_id: admin.role_id
+      })
+    end)
+
+    release_lock_holder(lock_holder)
+
+    assert {:error, :protected_user} = await_result(elem(task, 0), elem(task, 1), result_ref)
+    refute with_unboxed(fn -> Repo.get!(SysUser, fixture.user_id).deleted end)
+    assert with_unboxed(fn -> Auth.Session.active?(fixture.user_id, fixture.jti) end)
+  end
+
   defp assert_expired_while_waiting(operation) do
     fixture = create_fixture()
     lock_holder = hold_refresh_row(fixture.jti)
