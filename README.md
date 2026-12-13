@@ -9,8 +9,8 @@ Keystone Phoenix 是 Keystone 的后端实现，提供统一的 REST API、内�
 ## 版本与开发状态
 
 - **最新稳定版本：** [v1.1.6](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.6)，2026-12-13 发布。该版本包含已验收的 S0、S1.1、S1.2，以及 S1.3 的管理员删除保护首个切片。
-- **当前主线：** 正在推进 v1.1.7 目标。系统管理员保护、会话存储和目标范围故障分类、用户/部门/角色分配领域授权已合并；S1.3、S1.4 尚未整体关闭，后续继续收敛列表、权限快照、其他授权入口及实际事务中途故障。
-- **开发验收：** [PR #47 CI 49115285839](https://github.com/bruceblink/keystone-phoenix/actions/runs/49115285839) 通过 639 项默认测试、221 项集成测试，覆盖率 65.25%；已合并。[主线 CI 49118270980](https://github.com/bruceblink/keystone-phoenix/actions/runs/49118270980) 测试及 Fly.io 部署成功；[PR #46 CI 49118554568](https://github.com/bruceblink/keystone-phoenix/actions/runs/49118554568) 641 项默认、221 项集成通过，覆盖率 65.24%，已合并。[主线 CI 49119309105](https://github.com/bruceblink/keystone-phoenix/actions/runs/49119309105) 测试及 Fly.io 部署成功；[PR #48 CI 49119669887](https://github.com/bruceblink/keystone-phoenix/actions/runs/49119669887) 646 项默认、221 项集成通过，覆盖率 65.31%，已合并。[主线 CI 49120980622](https://github.com/bruceblink/keystone-phoenix/actions/runs/49120980622) 测试及 Fly.io 部署成功；[PR #49 CI 49121630023](https://github.com/bruceblink/keystone-phoenix/actions/runs/49121630023) 652 项默认、221 项集成通过，覆盖率 65.34%，已合并。[当前主线 CI 49121966744](https://github.com/bruceblink/keystone-phoenix/actions/runs/49121966744) 测试及 Fly.io 部署成功。
+- **当前主线：** 正在推进 v1.1.7 目标。系统管理员保护、会话存储和目标范围故障分类、领域授权、角色及菜单元数据和严格列表查询已合并；详情查询故障传播候选待远端验收。S1.3、S1.4 尚未整体关闭，仍须收敛其他授权入口、权限快照及实际事务中途故障。
+- **开发验收：** [PR #50 CI 49125143267](https://github.com/bruceblink/keystone-phoenix/actions/runs/49125143267) 通过 659 项默认测试、221 项集成测试，覆盖率 65.49%；已 Rebase 合并，[主线 CI 49125513048](https://github.com/bruceblink/keystone-phoenix/actions/runs/49125513048) 测试及 Fly.io 部署成功。S1.4 第十个切片候选在隔离环境通过 666 项默认、221 项集成测试，覆盖率 65.55%；远端完整 CI 和合并待验收。
 - **发行边界：** 应用源码版本见 [mix.exs](mix.exs)，实际稳定版本以 GitHub Release 和对应镜像摘要为准。主线新增修复不属于已经发布的 v1.1.6。
 - **依赖维护：** [Issue #45](https://github.com/bruceblink/keystone-phoenix/issues/45) 的 Passkey 依赖修复已通过完整 CI 并合并，直接使用 Wax，保留已有数据库结构。生产部署及真实硬件验收以实际结果为准。
 

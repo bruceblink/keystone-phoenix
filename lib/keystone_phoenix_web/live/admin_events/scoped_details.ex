@@ -3,59 +3,72 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails do
 
   import Phoenix.Component, only: [assign: 2]
 
+  alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenix.Department
+  alias KeystonePhoenix.Identity
   alias KeystonePhoenix.User
   alias KeystonePhoenixWeb.Live.AdminPages.ReadFailure
   alias KeystonePhoenixWeb.Live.AdminSupport, as: Support
 
   def edit_user(socket, user_id) do
-    if Support.permission_socket?(socket, "user:update") do
-      case read_user(socket, user_id) do
-        {:ok, user} ->
-          form =
-            Support.empty_user_form()
-            |> Map.merge(user)
-            |> Map.put("enabled", user["status"] in [1, "1", true])
-            |> Map.put(
-              "roleCodes",
-              Enum.join(user["roles"] || user["roleCodes"] || List.wrap(user["roleKey"]), ",")
-            )
-            |> Map.put("roleCodesDirty", false)
+    case require_permission(socket, "user:update") do
+      :ok ->
+        case read_user(socket, user_id) do
+          {:ok, user} ->
+            form =
+              Support.empty_user_form()
+              |> Map.merge(user)
+              |> Map.put("enabled", user["status"] in [1, "1", true])
+              |> Map.put(
+                "roleCodes",
+                Enum.join(user["roles"] || user["roleCodes"] || List.wrap(user["roleKey"]), ",")
+              )
+              |> Map.put("roleCodesDirty", false)
 
-          {:noreply, assign(socket, user_form: form, user_feedback: nil, active_modal: "user")}
+            {:noreply, assign(socket, user_form: form, user_feedback: nil, active_modal: "user")}
 
-        {:error, reason} ->
-          {:noreply, user_error(socket, user_id, reason)}
-      end
-    else
-      {:noreply, socket}
+          {:error, reason} ->
+            {:noreply, user_error(socket, user_id, reason)}
+        end
+
+      {:error, :authorization_unavailable} ->
+        {:noreply, user_error(socket, user_id, :authorization_unavailable)}
+
+      {:error, _reason} ->
+        {:noreply, socket}
     end
   end
 
   def edit_department(socket, dept_id) do
-    if Support.permission_socket?(socket, "department:update") do
-      case read_department(socket, dept_id) do
-        {:ok, dept} ->
-          {:noreply,
-           assign(socket,
-             dept_form: Map.merge(Support.empty_dept_form(), dept),
-             dept_feedback: nil,
-             active_modal: "dept"
-           )}
+    case require_permission(socket, "department:update") do
+      :ok ->
+        case read_department(socket, dept_id) do
+          {:ok, dept} ->
+            {:noreply,
+             assign(socket,
+               dept_form: Map.merge(Support.empty_dept_form(), dept),
+               dept_feedback: nil,
+               active_modal: "dept"
+             )}
 
-        {:error, reason} ->
-          {:noreply, department_error(socket, dept_id, reason)}
-      end
-    else
-      {:noreply, socket}
+          {:error, reason} ->
+            {:noreply, department_error(socket, dept_id, reason)}
+        end
+
+      {:error, :authorization_unavailable} ->
+        {:noreply, department_error(socket, dept_id, :authorization_unavailable)}
+
+      {:error, _reason} ->
+        {:noreply, socket}
     end
   end
 
   defp read_user(socket, user_id) do
     with :ok <- require_cached(socket, :user_rows, "userId", user_id),
-         :ok <- require_read(socket, "user:read"),
+         :ok <- require_permission(socket, "user:read"),
          {:ok, user} <- User.get_user(user_id, socket.assigns.current_user) do
-      {:ok, User.user_to_map_with_relations(user, socket.assigns.current_user)}
+      User.Presentation.scoped_detail(user, socket.assigns.current_user)
     end
   rescue
     _error -> {:error, :service_unavailable}
@@ -63,7 +76,7 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails do
 
   defp read_department(socket, dept_id) do
     with :ok <- require_cached(socket, :dept_rows, "deptId", dept_id),
-         :ok <- require_read(socket, "department:read"),
+         :ok <- require_permission(socket, "department:read"),
          {:ok, dept} <- Department.get_dept(dept_id, socket.assigns.current_user) do
       {:ok, Department.dept_to_map(dept)}
     end
@@ -78,8 +91,28 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.ScopedDetails do
       else: {:error, :not_found}
   end
 
-  defp require_read(socket, permission) do
-    if Support.permission_socket?(socket, permission), do: :ok, else: {:error, :permission_denied}
+  defp require_permission(socket, permission) do
+    case socket.assigns[:current_user] do
+      user when is_map(user) ->
+        actor =
+          Principal.from_user(
+            Map.put(user, :permissions, List.wrap(socket.assigns[:permissions]))
+          )
+
+        cond do
+          not Principal.roles_available?(actor) ->
+            {:error, :authorization_unavailable}
+
+          not Identity.canonical?(Principal.scope_subject_id(actor)) ->
+            {:error, :permission_denied}
+
+          true ->
+            Authz.authorize(actor, permission)
+        end
+
+      _ ->
+        {:error, :permission_denied}
+    end
   end
 
   defp user_error(socket, user_id, reason) do

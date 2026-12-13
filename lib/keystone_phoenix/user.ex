@@ -98,10 +98,7 @@ defmodule KeystonePhoenix.User do
       {:ok, id} ->
         query = from(u in SysUser, where: u.user_id == ^id and u.deleted == false)
 
-        case query |> Authz.scope_query(actor) |> Repo.one() do
-          nil -> {:error, :not_found}
-          user -> {:ok, user}
-        end
+        QueryScope.one(query, actor, &QueryScope.users/2)
 
       :error ->
         {:error, :not_found}

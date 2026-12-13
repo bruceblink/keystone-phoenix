@@ -1,6 +1,6 @@
 defmodule KeystonePhoenix.Authz.QueryScope do
   @moduledoc """
-  Strict scoped reads for lists, pagination and exports.
+  Strict scoped reads for lists, details, pagination and exports.
 
   A failed policy query is not an empty predicate. The read boundary also
   distinguishes ordinary row-storage failures from unavailable authorization.
@@ -29,6 +29,16 @@ defmodule KeystonePhoenix.Authz.QueryScope do
       Postgrex.Error
     ] ->
       raise UnavailableError
+  end
+
+  @doc "Returns not_found only for a successfully executed scoped query."
+  def one(query, actor, scope) do
+    read(fn ->
+      case query |> scope.(actor) |> KeystonePhoenix.Repo.one() do
+        nil -> {:error, :not_found}
+        row -> {:ok, row}
+      end
+    end)
   end
 
   @doc "Preserves the successful read shape and classifies known storage failures."
