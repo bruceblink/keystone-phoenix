@@ -47,7 +47,8 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenu do
       Support.permission_socket?(socket, "menu:create") or
         Support.permission_socket?(socket, "menu:update")
 
-    if allowed? and Authz.menu_metadata_allowed?(socket.assigns.current_user, params) do
+    with true <- allowed?,
+         :ok <- Authz.authorize_menu_metadata(socket.assigns.current_user, params) do
       params = OrganizationMenuParams.normalize_menu_params(params, socket.assigns[:menu_form])
       menu_id = String.trim(params["menuId"] || "")
 
@@ -63,7 +64,11 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationMenu do
         error -> {:noreply, assign(socket, menu_feedback: Support.form_error(error))}
       end
     else
-      {:noreply, socket}
+      false ->
+        {:noreply, socket}
+
+      {:error, reason} ->
+        {:noreply, assign(socket, menu_feedback: Support.form_error({:error, reason}))}
     end
   end
 

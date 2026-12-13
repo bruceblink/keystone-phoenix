@@ -74,40 +74,59 @@ defmodule KeystonePhoenix.Authz.PolicyStore do
     do: role_metadata_decision(principal, attrs) == :allow
 
   @doc "Returns the role metadata decision without masking an unavailable policy read."
-  def role_metadata_decision(principal, attrs) when is_map(attrs) do
+  def role_metadata_decision(principal, attrs) do
+    metadata_decision(principal, attrs, "role:manage", [
+      "menuIds",
+      "permissions",
+      "dataScope",
+      "deptIdSet",
+      :menu_ids,
+      :permissions,
+      :data_scope,
+      :dept_id_set
+    ])
+  end
+
+  @doc "Checks whether a menu write may change permission metadata."
+  def menu_metadata_allowed?(principal, attrs),
+    do: menu_metadata_decision(principal, attrs) == :allow
+
+  @doc "Preserves unavailable policy reads when changing a menu permission binding."
+  def menu_metadata_decision(principal, attrs) do
+    metadata_decision(principal, attrs, "menu:manage", [
+      "permission",
+      "permissionKey",
+      :permission,
+      :permission_key
+    ])
+  end
+
+  defp metadata_decision(principal, attrs, delegated_permission, protected_keys)
+       when is_map(attrs) do
     subject = Principal.from_user(principal)
 
     cond do
       not Principal.roles_available?(subject) ->
         {:error, :authorization_unavailable}
 
-      not has_any_key?(attrs, [
-        "menuIds",
-        "permissions",
-        "dataScope",
-        "deptIdSet",
-        :menu_ids,
-        :permissions,
-        :data_scope,
-        :dept_id_set
-      ]) ->
+      not has_any_key?(attrs, protected_keys) ->
         :allow
 
       true ->
-        case role_metadata_admin_decision(subject) do
+        case metadata_admin_decision(subject) do
           :allow -> :allow
-          decision -> union_decision([decision, allowed_decision?(subject, "role:manage")])
+          decision -> union_decision([decision, allowed_decision?(subject, delegated_permission)])
         end
     end
   rescue
     _error -> {:error, :authorization_unavailable}
   end
 
-  def role_metadata_decision(_principal, _attrs), do: :deny
+  defp metadata_decision(_principal, _attrs, _permission, _keys), do: :deny
 
   # Preserve the legacy human administrator rule: atom-key permission snapshots
   # are authoritative; otherwise read the normalized role policy directly.
-  defp role_metadata_admin_decision(subject) do
+  defp metadata_admin_decision(subject) do
     cond do
       Principal.api_key?(subject) ->
         :deny
@@ -120,13 +139,6 @@ defmodule KeystonePhoenix.Authz.PolicyStore do
     end
   end
 
-  @doc "Checks whether a menu write may change permission metadata."
-  def menu_metadata_allowed?(principal, attrs),
-    do:
-      admin?(principal) or
-        not has_any_key?(attrs, ["permission", "permissionKey", :permission, :permission_key]) or
-        allowed?(principal, "menu:manage")
-
   @doc "Checks whether an actor may assign the requested role."
   def role_assignment_allowed?(principal, role_id),
     do: if(role_ids_present?(role_id), do: allowed?(principal, "role:assign"), else: true)
@@ -135,8 +147,6 @@ defmodule KeystonePhoenix.Authz.PolicyStore do
   defp role_ids_present?(value) when is_binary(value), do: String.trim(value) != ""
   defp role_ids_present?(nil), do: false
   defp role_ids_present?(_value), do: true
-
-  defp admin?(principal), do: Permission.admin?(principal)
 
   defp parse_uuid(value) do
     case Params.parse_uuid(value) do
@@ -168,7 +178,6 @@ defmodule KeystonePhoenix.Authz.PolicyStore do
   end
 
   defp has_any_key?(attrs, keys) when is_map(attrs), do: Enum.any?(keys, &Map.has_key?(attrs, &1))
-  defp has_any_key?(_attrs, _keys), do: false
 
   defp normalized_decision(role_id, permission) do
     with {:ok, role_id} <- Params.parse_uuid(role_id),

@@ -84,13 +84,17 @@ defmodule KeystonePhoenix.Authz do
   end
 
   @doc "Checks whether a menu write may change permission metadata."
-  def menu_metadata_allowed?(principal, attrs) when is_map(attrs) do
-    PolicyStore.menu_metadata_allowed?(Principal.to_user(Principal.from_user(principal)), attrs)
-  rescue
-    _error -> false
-  end
+  def menu_metadata_allowed?(principal, attrs),
+    do: authorize_menu_metadata(principal, attrs) == :ok
 
-  def menu_metadata_allowed?(_principal, _attrs), do: false
+  @doc "Preserves menu metadata denial and unavailable policy reads."
+  def authorize_menu_metadata(principal, attrs) do
+    case PolicyStore.menu_metadata_decision(principal, attrs) do
+      :allow -> :ok
+      :deny -> {:error, :permission_denied}
+      {:error, reason} -> {:error, reason}
+    end
+  end
 
   @doc "Checks whether an actor may assign the requested role."
   def role_assignment_allowed?(principal, role_id) do
