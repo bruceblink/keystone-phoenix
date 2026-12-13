@@ -85,7 +85,9 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
 
     # 并发请求中的旧令牌会被视为重用，整个刷新族必须撤销。
     refute with_unboxed(fn -> Auth.Session.active?(fixture.user_id, claims["jti"]) end)
-    assert {:error, :invalid_token} = Auth.authenticate_access_token(winning_tokens.token)
+
+    assert {:error, :invalid_token} =
+             with_unboxed(fn -> Auth.authenticate_access_token(winning_tokens.token) end)
   end
 
   test "refresh rejects an idle deadline that expires while waiting for a session row lock" do
@@ -161,7 +163,8 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
         :ok
 
       {:ok, refreshed_tokens} ->
-        assert {:error, :invalid_token} = Auth.authenticate_access_token(refreshed_tokens.token)
+        assert {:error, :invalid_token} =
+                 with_unboxed(fn -> Auth.authenticate_access_token(refreshed_tokens.token) end)
 
       other ->
         flunk("unexpected refresh result: #{inspect(other)}")
