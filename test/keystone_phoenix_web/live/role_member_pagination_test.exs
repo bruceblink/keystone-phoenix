@@ -111,6 +111,28 @@ defmodule KeystonePhoenixWeb.RoleMemberPaginationTest do
     assert_cleared_members(live_socket(view).assigns, "resource_not_found")
   end
 
+  @tag :integration
+  test "撤销管理员关联时保留成员列表并显示受保护错误", %{conn: conn, admin: admin} do
+    admin_role = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    {:ok, protected} = create_user(%{})
+    Repo.insert!(%SysUserRole{user_id: protected.user_id, role_id: admin_role.role_id})
+
+    {:ok, view, _html} = login_view(conn, admin)
+    render_click(view, "show-panel", %{"panel" => "roles"})
+    render_click(view, "select-role", %{"role-id" => admin_role.role_id})
+    before = live_socket(view).assigns
+
+    assert before.selected_role_id == admin_role.role_id
+    render_click(view, "unassign-role-user", %{"user-id" => protected.user_id})
+    after_revoke = live_socket(view).assigns
+
+    assert Feedback.code(after_revoke.role_user_feedback) == "role_protected"
+    assert Feedback.message(after_revoke.role_user_feedback) == "系统管理员角色关联不能撤销"
+    assert after_revoke.allocated_role_user_rows == before.allocated_role_user_rows
+    assert after_revoke.role_user_totals == before.role_user_totals
+    assert Repo.get_by!(SysUserRole, user_id: protected.user_id, role_id: admin_role.role_id)
+  end
+
   defp assert_cleared_members(assigns, code) do
     assert assigns.selected_role_id == ""
     assert assigns.selected_role_name == ""

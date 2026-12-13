@@ -1,5 +1,5 @@
 defmodule KeystonePhoenix.User.RoleMembership do
-  @moduledoc "用户和角色关联表的只读查询边界；阶段 A 不执行鉴权或写入切换。"
+  @moduledoc "用户角色关联查询、事务写入及系统管理员角色保护。"
 
   import Ecto.Query
 
@@ -76,7 +76,8 @@ defmodule KeystonePhoenix.User.RoleMembership do
 
   @doc "在调用方持有用户行锁的事务中更新用户和角色关联。"
   def update_user_in_transaction(changeset, role_ids) do
-    with {:ok, user} <- Repo.update(changeset) do
+    with :ok <- ensure_update_admin_retained(changeset.data.user_id, role_ids),
+         {:ok, user} <- Repo.update(changeset) do
       if role_ids != :preserve, do: replace_user_roles([user.user_id], role_ids)
       {:ok, user}
     end
@@ -85,10 +86,16 @@ defmodule KeystonePhoenix.User.RoleMembership do
   @doc "为用户追加目标角色，并把目标角色作为旧字段的首选角色。"
   def assign_user_roles(user_ids, role_id) when is_list(user_ids) do
     query = from(user in SysUser, where: user.deleted == false and user.user_id in ^user_ids)
-    affected_ids = lock_user_ids(query)
+    users = lock_users(query)
+    affected_ids = Enum.map(users, & &1.user_id)
 
     if length(affected_ids) != length(Enum.uniq(user_ids)),
       do: Repo.rollback(:not_found)
+
+    # 追加角色会重写首选字段；历史 admin 仅存在于旧字段时也不能丢失。
+    Enum.each(users, fn user ->
+      ensure_admin_retained!(user, [role_id | list_role_ids_for_user(user.user_id)])
+    end)
 
     Repo.insert_all(SysUserRole, Enum.map(affected_ids, &%{user_id: &1, role_id: role_id}),
       on_conflict: :nothing
@@ -104,10 +111,24 @@ defmodule KeystonePhoenix.User.RoleMembership do
   @doc "只移除目标角色关联，并选择剩余角色作为兼容字段。"
   def unassign_user_roles(user_ids, role_id) when is_list(user_ids) do
     query = from(user in SysUser, where: user.deleted == false and user.user_id in ^user_ids)
-    affected_ids = lock_user_ids(query)
+    users = lock_users(query)
 
-    if length(affected_ids) != length(Enum.uniq(user_ids)),
+    if length(users) != length(Enum.uniq(user_ids)),
       do: Repo.rollback(:not_found)
+
+    # 先计算全部目标的变更并验证，再执行写入。无关联的撤销保持原状态。
+    plans =
+      Enum.flat_map(users, fn user ->
+        current = list_role_ids_for_user(user.user_id)
+
+        if role_id in current or role_id == user.role_id do
+          remaining = Enum.reject(current, &(&1 == role_id))
+          ensure_admin_retained!(user, remaining)
+          [{user.user_id, remaining}]
+        else
+          []
+        end
+      end)
 
     Repo.delete_all(
       from(membership in SysUserRole,
@@ -115,19 +136,10 @@ defmodule KeystonePhoenix.User.RoleMembership do
       )
     )
 
-    Enum.each(affected_ids, fn user_id ->
-      preferred_role =
-        from(membership in SysUserRole,
-          where: membership.user_id == ^user_id,
-          order_by: membership.role_id,
-          select: membership.role_id,
-          limit: 1
-        )
-        |> Repo.one()
-
+    Enum.each(plans, fn {user_id, remaining} ->
       Repo.update_all(
         from(user in SysUser, where: user.user_id == ^user_id),
-        set: [role_id: preferred_role, update_time: DateTime.utc_now()],
+        set: [role_id: List.first(remaining), update_time: DateTime.utc_now()],
         inc: [permission_version: 1]
       )
     end)
@@ -138,10 +150,12 @@ defmodule KeystonePhoenix.User.RoleMembership do
   @doc "兼容旧接口：清除用户的全部角色关联，并清空 role_id。"
   def unassign_all_user_roles(user_ids) when is_list(user_ids) do
     query = from(user in SysUser, where: user.deleted == false and user.user_id in ^user_ids)
-    affected_ids = lock_user_ids(query)
+    users = lock_users(query)
 
-    if length(affected_ids) != length(Enum.uniq(user_ids)),
+    if length(users) != length(Enum.uniq(user_ids)),
       do: Repo.rollback(:not_found)
+
+    Enum.each(users, &ensure_admin_retained!(&1, []))
 
     Repo.delete_all(from(membership in SysUserRole, where: membership.user_id in ^user_ids))
 
@@ -162,7 +176,9 @@ defmodule KeystonePhoenix.User.RoleMembership do
         do: query,
         else: where(query, [user], user.role_id == ^expected_role_id)
 
-    affected_ids = lock_user_ids(query)
+    users = lock_users(query)
+    affected_ids = Enum.map(users, & &1.user_id)
+    Enum.each(users, &ensure_admin_retained!(&1, List.wrap(role_id)))
 
     result =
       Repo.update_all(
@@ -176,18 +192,36 @@ defmodule KeystonePhoenix.User.RoleMembership do
   end
 
   # 角色关联写入先按 ID 锁定用户行，与批量删除的管理员检查串行化。
-  defp lock_user_ids(query) do
-    Repo.all(
-      from(user in query,
-        order_by: user.user_id,
-        lock: "FOR UPDATE",
-        select: user.user_id
-      )
-    )
+  defp lock_users(query) do
+    Repo.all(from(user in query, order_by: user.user_id, lock: "FOR UPDATE"))
+  end
+
+  defp ensure_update_admin_retained(_user_id, :preserve), do: :ok
+
+  defp ensure_update_admin_retained(user_id, role_ids) do
+    case lock_users(from(user in SysUser, where: user.user_id == ^user_id and not user.deleted)) do
+      [user] -> ensure_admin_retained(user, role_ids)
+      [] -> {:error, :not_found}
+    end
+  end
+
+  defp ensure_admin_retained!(user, role_ids) do
+    case ensure_admin_retained(user, role_ids) do
+      :ok -> :ok
+      {:error, reason} -> Repo.rollback(reason)
+    end
+  end
+
+  defp ensure_admin_retained(user, role_ids) do
+    if Enum.all?(protected_admin_role_ids(user), &(&1 in role_ids)),
+      do: :ok,
+      else: {:error, :protected_admin_membership}
   end
 
   @doc "按首选角色与全部真实关联的并集保护系统 admin 角色，不依赖角色启用状态。"
-  def protected_admin?(%SysUser{user_id: user_id, role_id: role_id}) do
+  def protected_admin?(%SysUser{} = user), do: protected_admin_role_ids(user) != []
+
+  defp protected_admin_role_ids(%SysUser{user_id: user_id, role_id: role_id}) do
     member_roles =
       from(membership in SysUserRole,
         where: membership.user_id == ^user_id,
@@ -196,11 +230,12 @@ defmodule KeystonePhoenix.User.RoleMembership do
 
     primary_role = List.wrap(role_id)
 
-    Repo.exists?(
+    Repo.all(
       from(role in SysRole,
         where:
           role.deleted == false and role.role_key == "admin" and
-            (role.role_id in ^primary_role or role.role_id in subquery(member_roles))
+            (role.role_id in ^primary_role or role.role_id in subquery(member_roles)),
+        select: role.role_id
       )
     )
   end

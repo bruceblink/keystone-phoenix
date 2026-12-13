@@ -138,6 +138,36 @@ defmodule KeystonePhoenixWeb.RoleScopeControllerTest do
   end
 
   @tag :integration
+  test "administrator role revocation and user replacement return the same protected-role error" do
+    actor_role = create_role("ALL")
+    grant_permission(actor_role.role_id, "role:assign")
+    grant_permission(actor_role.role_id, "user:update")
+    actor = create_user(actor_role.role_id)
+    ordinary_role = create_role("ALL")
+    target = create_user(ordinary_role.role_id)
+    admin = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    Repo.insert!(%SysUserRole{user_id: target.user_id, role_id: admin.role_id})
+    token = step_up_token(actor)
+    before = Repo.get!(SysUser, target.user_id)
+
+    revoke =
+      delete(authorized(token), "/api/v1/roles/#{admin.role_id}/users", %{
+        "userIds" => [target.user_id]
+      })
+
+    assert get_in(json_response(revoke, 422), ["error", "code"]) == "role_protected"
+
+    update =
+      put(authorized(token), "/api/v1/users/#{target.user_id}", %{"roleCodes" => []})
+
+    assert get_in(json_response(update, 422), ["error", "code"]) == "role_protected"
+    assert Repo.get!(SysUser, target.user_id) == before
+
+    assert Repo.get_by!(SysUserRole, user_id: target.user_id, role_id: admin.role_id)
+    assert Repo.get_by!(SysUserRole, user_id: target.user_id, role_id: ordinary_role.role_id)
+  end
+
+  @tag :integration
   test "role member HTTP queries return allocated and unallocated users" do
     actor_role = create_role("ALL")
     grant_permission(actor_role.role_id, "role:read")
