@@ -3,7 +3,7 @@ defmodule KeystonePhoenix.UserAdministratorProtectionTest do
 
   import KeystonePhoenix.AdminScopeTestSupport, only: [all_scope_principal: 1]
 
-  alias KeystonePhoenix.{Auth, Repo, User}
+  alias KeystonePhoenix.{Auth, Repo, Role, User}
   alias KeystonePhoenix.Role.SysRole
   alias KeystonePhoenix.User.{RoleMembership, SysUser}
 
@@ -84,6 +84,164 @@ defmodule KeystonePhoenix.UserAdministratorProtectionTest do
     assert {:error, :unavailable} = User.change_status(user.user_id, 0, options)
     assert Repo.get!(SysUser, user.user_id) == before
     assert {:ok, _context} = Auth.session_context(tokens.token)
+  end
+
+  test "explicit role replacement cannot remove primary, secondary or membership-only admin" do
+    admin = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    ordinary = insert_role()
+    legacy = insert_user(admin.role_id)
+    secondary = insert_user(ordinary.role_id)
+    member_only = insert_user(nil)
+    RoleMembership.replace_user_roles([secondary.user_id], [ordinary.role_id, admin.role_id])
+    RoleMembership.replace_user_roles([member_only.user_id], [admin.role_id])
+
+    for user <- [legacy, secondary, member_only] do
+      before = role_state(user)
+
+      for attrs <- [
+            %{"roleCodes" => [], "nickname" => "must not persist"},
+            %{"roleCodes" => [ordinary.role_key]},
+            %{"roleId" => nil},
+            %{"roleId" => ordinary.role_id}
+          ] do
+        assert {:error, :protected_admin_membership} =
+                 User.update_user(user.user_id, attrs, update_options())
+
+        assert role_state(user) == before
+      end
+
+      assert {:ok, _user} =
+               User.update_user(user.user_id, %{"roleCodes" => nil}, update_options())
+
+      assert RoleMembership.protected_admin?(Repo.get!(SysUser, user.user_id))
+
+      assert {:ok, _user} =
+               User.update_user(
+                 user.user_id,
+                 %{"roleCodes" => [ordinary.role_key, admin.role_key]},
+                 update_options()
+               )
+
+      assert RoleMembership.list_role_ids_for_user(user.user_id) ==
+               Enum.sort([ordinary.role_id, admin.role_id])
+    end
+  end
+
+  test "revocation validates the full batch before mutating any account or session" do
+    admin = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    ordinary_role = insert_role()
+    ordinary = insert_user(ordinary_role.role_id)
+    legacy = insert_user(admin.role_id)
+    secondary = insert_user(ordinary_role.role_id)
+    member_only = insert_user(nil)
+    RoleMembership.replace_user_roles([ordinary.user_id], [ordinary_role.role_id])
+    RoleMembership.replace_user_roles([secondary.user_id], [ordinary_role.role_id, admin.role_id])
+    RoleMembership.replace_user_roles([member_only.user_id], [admin.role_id])
+    {:ok, tokens} = Auth.login_plaintext(ordinary.username, "Strong!123")
+
+    for protected <- [legacy, secondary, member_only] do
+      users = [ordinary, protected]
+      before = Enum.map(users, &role_state/1)
+
+      for batch <- [users, Enum.reverse(users)] do
+        ids = Enum.map(batch, & &1.user_id)
+
+        assert {:error, :protected_admin_membership} =
+                 Role.unassign_users(admin.role_id, ids, assignment_options())
+
+        assert {:error, :protected_admin_membership} =
+                 Role.unassign_users(ids, assignment_options())
+
+        assert Enum.map(users, &role_state/1) == before
+        assert {:ok, _context} = Auth.session_context(tokens.token)
+      end
+    end
+
+    # 普通角色仍可撤销，管理员的规范关联也允许调整其他角色。
+    assert :ok =
+             Role.unassign_users(ordinary_role.role_id, [secondary.user_id], assignment_options())
+
+    assert RoleMembership.list_role_ids_for_user(secondary.user_id) == [admin.role_id]
+    assert :ok = Role.unassign_users([ordinary.user_id], assignment_options())
+    assert RoleMembership.list_role_ids_for_user(ordinary.user_id) == []
+  end
+
+  test "legacy-only administrator cannot be implicitly removed or silently materialized" do
+    admin = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    ordinary_role = insert_role()
+    legacy = insert_user(admin.role_id)
+    ordinary = insert_user(nil)
+    before = Enum.map([legacy, ordinary], &role_state/1)
+
+    assert {:error, :protected_admin_membership} =
+             Role.assign_users(
+               ordinary_role.role_id,
+               [ordinary.user_id, legacy.user_id],
+               assignment_options()
+             )
+
+    assert Enum.map([legacy, ordinary], &role_state/1) == before
+
+    # 没有关联的普通角色撤销是真正的空操作，不改写旧首选字段。
+    assert :ok =
+             Role.unassign_users(ordinary_role.role_id, [legacy.user_id], assignment_options())
+
+    assert Enum.map([legacy, ordinary], &role_state/1) == before
+
+    # 只有明确选择 admin 的授权命令才可以建立规范 admin 关联。
+    assert :ok = Role.assign_users(admin.role_id, [legacy.user_id], assignment_options())
+
+    assert :ok =
+             Role.assign_users(ordinary_role.role_id, [legacy.user_id], assignment_options())
+
+    assert RoleMembership.list_role_ids_for_user(legacy.user_id) ==
+             Enum.sort([ordinary_role.role_id, admin.role_id])
+  end
+
+  test "disabled system administrator role remains protected during membership changes" do
+    admin = Repo.get_by!(SysRole, role_key: "admin", deleted: false)
+    ordinary_role = insert_role()
+    actor = insert_user(ordinary_role.role_id)
+    protected = insert_user(ordinary_role.role_id)
+    RoleMembership.replace_user_roles([actor.user_id], [ordinary_role.role_id])
+    RoleMembership.replace_user_roles([protected.user_id], [ordinary_role.role_id, admin.role_id])
+
+    options = [
+      authorization: %{
+        principal: %{
+          user_id: actor.user_id,
+          role_id: ordinary_role.role_id,
+          permissions: ["role:assign", "user:update"]
+        }
+      }
+    ]
+
+    Repo.update!(Ecto.Changeset.change(admin, status: 0))
+    before = role_state(protected)
+
+    assert {:error, :protected_admin_membership} =
+             Role.unassign_users(admin.role_id, [protected.user_id], options)
+
+    assert {:error, :protected_admin_membership} =
+             User.update_user(protected.user_id, %{"roleCodes" => []}, options)
+
+    assert role_state(protected) == before
+  end
+
+  defp role_state(user) do
+    {Repo.get!(SysUser, user.user_id), RoleMembership.list_role_ids_for_user(user.user_id)}
+  end
+
+  defp update_options do
+    [
+      authorization: %{
+        principal: all_scope_principal(%{permissions: ["user:update", "role:assign"]})
+      }
+    ]
+  end
+
+  defp assignment_options do
+    [authorization: %{principal: all_scope_principal(%{permissions: ["role:assign"]})}]
   end
 
   defp reject_session_revoke(user_id) do

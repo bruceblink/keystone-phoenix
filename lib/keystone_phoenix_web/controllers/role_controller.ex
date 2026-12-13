@@ -285,10 +285,8 @@ defmodule KeystonePhoenixWeb.RoleController do
            }
          ) do
       :ok -> json(conn, ApiResponse.ok(%{"updated" => true}))
-      {:error, :forbidden} -> render_error(conn, :forbidden)
-      {:error, :invalid_ids} -> render_error(conn, :invalid_ids)
-      # 混合目标由领域层整体回滚，并按不存在目标返回稳定的 HTTP 错误。
-      {:error, :not_found} -> render_error(conn, :not_found)
+      # 复用分配入口的错误映射，保留混合目标回滚及授权失败语义。
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
@@ -400,6 +398,12 @@ defmodule KeystonePhoenixWeb.RoleController do
   end
 
   # 保留角色删除现有 422 状态，只将两个阻止条件映射到不同代码。
+  defp render_error(conn, :protected_admin_membership) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(ApiResponse.error(:role_protected, "系统管理员角色关联不能撤销"))
+  end
+
   defp render_error(conn, :protected_role) do
     conn
     |> put_status(:unprocessable_entity)

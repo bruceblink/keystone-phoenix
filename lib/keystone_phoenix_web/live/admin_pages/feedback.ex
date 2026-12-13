@@ -90,6 +90,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Feedback do
        when reason in [:mfa_not_enrolled, :mfa_enrollment_required],
        do: :mfa_state_conflict
 
+  defp code_for_reason(:protected_admin_membership), do: :role_protected
   defp code_for_reason(:already_logged_in), do: :active_session_conflict
   defp code_for_reason(:scope_exceeds_permissions), do: :permission_denied
   defp code_for_reason(:api_key_name_invalid), do: :api_key_name_invalid
@@ -126,6 +127,7 @@ defmodule KeystonePhoenixWeb.Live.AdminPages.Feedback do
   defp message_for_reason(:parent_not_found), do: "上级记录不存在"
   defp message_for_reason(:invalid_parent), do: "上级记录无效"
   defp message_for_reason(:protected_role), do: "管理员角色不能删除"
+  defp message_for_reason(:protected_admin_membership), do: "系统管理员角色关联不能撤销"
   defp message_for_reason(:protected_user), do: "当前用户或管理员不能删除"
   defp message_for_reason(:update_failed), do: "更新失败"
   defp message_for_reason(:has_data), do: "字典类型仍有数据"

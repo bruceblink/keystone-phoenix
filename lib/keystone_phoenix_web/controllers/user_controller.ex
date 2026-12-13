@@ -430,6 +430,12 @@ defmodule KeystonePhoenixWeb.UserController do
     |> json(ApiResponse.error(:validation_failed, "用户名和展示名不能为空"))
   end
 
+  defp render_error(conn, :protected_admin_membership) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(ApiResponse.error(:role_protected, "系统管理员角色关联不能撤销"))
+  end
+
   defp render_error(conn, :role_assignment_forbidden) do
     conn
     |> put_status(:forbidden)
