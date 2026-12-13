@@ -241,14 +241,16 @@ defmodule KeystonePhoenix.Auth.Session do
   def revoke_session(_session_id), do: :ok
 
   def revoke_account(user_id) do
-    Repo.transaction(fn ->
-      lock_user(user_id)
-      revoke_user_sessions(user_id, DateTime.utc_now())
-    end)
-
+    Repo.transaction(fn -> revoke_account_in_transaction(user_id) end)
     :ok
   rescue
     _error -> :ok
+  end
+
+  @doc "调用方必须持有事务；会话或刷新族撤销失败时传播数据库错误。"
+  def revoke_account_in_transaction(user_id) do
+    lock_user(user_id)
+    revoke_user_sessions(user_id, DateTime.utc_now())
   end
 
   def delete(jti), do: revoke_target(nil, jti)
@@ -551,7 +553,8 @@ defmodule KeystonePhoenix.Auth.Session do
     )
   end
 
-  defp lock_user(user_id),
+  @doc "在当前事务内获取与登录、刷新和账号更新相同的用户锁。"
+  def lock_user(user_id),
     do: Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [user_id])
 
   defp record_event(token_id, user_id, family_id, event_type, client_id, detail) do

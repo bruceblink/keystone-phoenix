@@ -83,7 +83,7 @@ defmodule KeystonePhoenix.User.RoleMembership do
   @doc "为用户追加目标角色，并把目标角色作为旧字段的首选角色。"
   def assign_user_roles(user_ids, role_id) when is_list(user_ids) do
     query = from(user in SysUser, where: user.deleted == false and user.user_id in ^user_ids)
-    affected_ids = Repo.all(from(user in query, select: user.user_id))
+    affected_ids = lock_user_ids(query)
 
     if length(affected_ids) != length(Enum.uniq(user_ids)),
       do: Repo.rollback(:not_found)
@@ -102,7 +102,7 @@ defmodule KeystonePhoenix.User.RoleMembership do
   @doc "只移除目标角色关联，并选择剩余角色作为兼容字段。"
   def unassign_user_roles(user_ids, role_id) when is_list(user_ids) do
     query = from(user in SysUser, where: user.deleted == false and user.user_id in ^user_ids)
-    affected_ids = Repo.all(from(user in query, select: user.user_id))
+    affected_ids = lock_user_ids(query)
 
     if length(affected_ids) != length(Enum.uniq(user_ids)),
       do: Repo.rollback(:not_found)
@@ -136,7 +136,7 @@ defmodule KeystonePhoenix.User.RoleMembership do
   @doc "兼容旧接口：清除用户的全部角色关联，并清空 role_id。"
   def unassign_all_user_roles(user_ids) when is_list(user_ids) do
     query = from(user in SysUser, where: user.deleted == false and user.user_id in ^user_ids)
-    affected_ids = Repo.all(from(user in query, select: user.user_id))
+    affected_ids = lock_user_ids(query)
 
     if length(affected_ids) != length(Enum.uniq(user_ids)),
       do: Repo.rollback(:not_found)
@@ -160,7 +160,7 @@ defmodule KeystonePhoenix.User.RoleMembership do
         do: query,
         else: where(query, [user], user.role_id == ^expected_role_id)
 
-    affected_ids = Repo.all(from(user in query, select: user.user_id))
+    affected_ids = lock_user_ids(query)
 
     result =
       Repo.update_all(
@@ -171,6 +171,17 @@ defmodule KeystonePhoenix.User.RoleMembership do
 
     replace_user_roles(affected_ids, role_id)
     result
+  end
+
+  # 角色关联写入先按 ID 锁定用户行，与批量删除的管理员检查串行化。
+  defp lock_user_ids(query) do
+    Repo.all(
+      from(user in query,
+        order_by: user.user_id,
+        lock: "FOR UPDATE",
+        select: user.user_id
+      )
+    )
   end
 
   @doc "按首选角色与全部真实关联的并集保护系统 admin 角色，不依赖角色启用状态。"

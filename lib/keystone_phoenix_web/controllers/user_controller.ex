@@ -180,6 +180,9 @@ defmodule KeystonePhoenixWeb.UserController do
 
       {:error, :update_failed} ->
         render_error(conn, :update_failed)
+
+      {:error, :unavailable} ->
+        render_error(conn, :unavailable)
     end
   end
 
