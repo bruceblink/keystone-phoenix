@@ -75,4 +75,23 @@ printf 'test helper\n' > scripts/test_ci_should_deploy.sh
 checks="$(commit test-config)"
 expect false "$unknown" "$checks"
 
+mkdir -p config
+printf 'test environment\n' > config/test.exs
+printf 'dev environment\n' > config/dev.exs
+test_config="$(commit test-environment-config)"
+expect false "$checks" "$test_config"
+
+printf 'prod environment\n' > config/prod.exs
+prod_config="$(commit prod-environment-config)"
+expect true "$test_config" "$prod_config"
+
+printf 'runtime environment\n' > config/runtime.exs
+runtime_config="$(commit runtime-environment-config)"
+expect true "$prod_config" "$runtime_config"
+expect true "$checks" "$runtime_config"
+
+git mv config/runtime.exs config/dev_runtime.exs
+renamed_config="$(commit rename-runtime-config)"
+expect true "$runtime_config" "$renamed_config"
+
 printf 'CI deployment scope tests passed\n'

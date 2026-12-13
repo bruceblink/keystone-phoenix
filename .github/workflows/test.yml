@@ -78,6 +78,8 @@ jobs:
           --health-retries 10
     env:
       MIX_ENV: test
+      # Stable tags and manually dispatched verification retain full-cost hashing.
+      KEYSTONE_CI_FAST_BCRYPT: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '1' || '0' }}
       POSTGRES_HOST: localhost
       POSTGRES_PORT: 5432
       POSTGRES_DB: keystone_phoenix_test
