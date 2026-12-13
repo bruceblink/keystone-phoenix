@@ -114,32 +114,34 @@ defmodule KeystonePhoenixWeb.Live.AdminEvents.OrganizationRoleEditor do
   defp save_role(socket, params, role_id) do
     params = role_attrs(params, Support.permission_socket?(socket, "role:manage"))
 
-    if Authz.role_metadata_allowed?(socket.assigns.current_user, params) do
-      result =
-        if role_id == "",
-          do: Role.create_role(params, authorization(socket, "role:create")),
-          else: Role.update_role(role_id, params, authorization(socket, "role:update"))
+    case Authz.authorize_role_metadata(socket.assigns.current_user, params) do
+      :ok ->
+        result =
+          if role_id == "",
+            do: Role.create_role(params, authorization(socket, "role:create")),
+            else: Role.update_role(role_id, params, authorization(socket, "role:update"))
 
-      action = if role_id == "", do: "create", else: "update"
+        action = if role_id == "", do: "create", else: "update"
 
-      case OperationAudit.record(result, socket, {"role", action}, role_id) do
-        {:ok, _role} ->
-          socket =
-            OrganizationRoleReload.after_success(
-              socket,
-              if(role_id == "", do: "角色已创建", else: "角色已更新"),
-              "角色已保存，但列表刷新失败，请重试",
-              role_form: Support.empty_role_form(),
-              active_modal: nil
-            )
+        case OperationAudit.record(result, socket, {"role", action}, role_id) do
+          {:ok, _role} ->
+            socket =
+              OrganizationRoleReload.after_success(
+                socket,
+                if(role_id == "", do: "角色已创建", else: "角色已更新"),
+                "角色已保存，但列表刷新失败，请重试",
+                role_form: Support.empty_role_form(),
+                active_modal: nil
+              )
 
-          {:noreply, OrganizationRoleSelection.clear_role_selection(socket)}
+            {:noreply, OrganizationRoleSelection.clear_role_selection(socket)}
 
-        error ->
-          {:noreply, assign(socket, role_feedback: Support.form_error(error))}
-      end
-    else
-      {:noreply, socket}
+          error ->
+            {:noreply, assign(socket, role_feedback: Support.form_error(error))}
+        end
+
+      {:error, reason} ->
+        {:noreply, assign(socket, role_feedback: Support.form_error({:error, reason}))}
     end
   end
 

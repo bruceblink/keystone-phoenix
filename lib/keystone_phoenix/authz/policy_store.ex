@@ -71,19 +71,54 @@ defmodule KeystonePhoenix.Authz.PolicyStore do
 
   @doc "Checks whether a role write may change permission metadata."
   def role_metadata_allowed?(principal, attrs),
-    do:
-      admin?(principal) or
-        not has_any_key?(attrs, [
-          "menuIds",
-          "permissions",
-          "dataScope",
-          "deptIdSet",
-          :menu_ids,
-          :permissions,
-          :data_scope,
-          :dept_id_set
-        ]) or
-        allowed?(principal, "role:manage")
+    do: role_metadata_decision(principal, attrs) == :allow
+
+  @doc "Returns the role metadata decision without masking an unavailable policy read."
+  def role_metadata_decision(principal, attrs) when is_map(attrs) do
+    subject = Principal.from_user(principal)
+
+    cond do
+      not Principal.roles_available?(subject) ->
+        {:error, :authorization_unavailable}
+
+      not has_any_key?(attrs, [
+        "menuIds",
+        "permissions",
+        "dataScope",
+        "deptIdSet",
+        :menu_ids,
+        :permissions,
+        :data_scope,
+        :dept_id_set
+      ]) ->
+        :allow
+
+      true ->
+        case role_metadata_admin_decision(subject) do
+          :allow -> :allow
+          decision -> union_decision([decision, allowed_decision?(subject, "role:manage")])
+        end
+    end
+  rescue
+    _error -> {:error, :authorization_unavailable}
+  end
+
+  def role_metadata_decision(_principal, _attrs), do: :deny
+
+  # Preserve the legacy human administrator rule: atom-key permission snapshots
+  # are authoritative; otherwise read the normalized role policy directly.
+  defp role_metadata_admin_decision(subject) do
+    cond do
+      Principal.api_key?(subject) ->
+        :deny
+
+      is_list(Map.get(Principal.to_user(subject), :permissions)) ->
+        if Principal.admin?(subject), do: :allow, else: :deny
+
+      true ->
+        Permission.allowed_decision?(subject, "permission:manage")
+    end
+  end
 
   @doc "Checks whether a menu write may change permission metadata."
   def menu_metadata_allowed?(principal, attrs),
