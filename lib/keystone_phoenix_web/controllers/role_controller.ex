@@ -127,18 +127,17 @@ defmodule KeystonePhoenixWeb.RoleController do
   def create(conn, params) do
     attrs = NativeContract.role_params(params)
 
-    if Authz.role_metadata_allowed?(conn.assigns.current_user, attrs) do
-      case Role.create_role(attrs,
+    with :ok <- Authz.authorize_role_metadata(conn.assigns.current_user, attrs),
+         {:ok, role} <-
+           Role.create_role(attrs,
              authorization: %{
                principal: conn.assigns.current_user,
                permission: "role:create"
              }
            ) do
-        {:ok, role} -> conn |> put_status(:created) |> json(ApiResponse.ok(native_role(role)))
-        {:error, changeset} -> render_error(conn, changeset)
-      end
+      conn |> put_status(:created) |> json(ApiResponse.ok(native_role(role)))
     else
-      render_error(conn, :permission_denied)
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 
@@ -146,8 +145,9 @@ defmodule KeystonePhoenixWeb.RoleController do
   def update(conn, params) do
     attrs = NativeContract.role_params(params)
 
-    if Authz.role_metadata_allowed?(conn.assigns.current_user, attrs) do
-      case Role.update_role(
+    with :ok <- Authz.authorize_role_metadata(conn.assigns.current_user, attrs),
+         {:ok, role} <-
+           Role.update_role(
              params["role_id"],
              attrs,
              authorization: %{
@@ -155,12 +155,9 @@ defmodule KeystonePhoenixWeb.RoleController do
                permission: "role:update"
              }
            ) do
-        {:ok, role} -> json(conn, ApiResponse.ok(native_role(role)))
-        {:error, :not_found} -> render_error(conn, :not_found)
-        {:error, changeset} -> render_error(conn, changeset)
-      end
+      json(conn, ApiResponse.ok(native_role(role)))
     else
-      render_error(conn, :permission_denied)
+      {:error, reason} -> render_error(conn, reason)
     end
   end
 

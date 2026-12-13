@@ -11,10 +11,9 @@ defmodule KeystonePhoenix.Role.Authorization do
   def authorize_write(options, permission, attrs \\ %{}) do
     with {:ok, principal} <- principal(options),
          :ok <- Command.authorize_resource(options, permission, :role),
-         true <- Authz.role_metadata_allowed?(principal, attrs) do
+         :ok <- Authz.authorize_role_metadata(principal, attrs) do
       :ok
     else
-      false -> {:error, :permission_denied}
       {:error, reason} -> {:error, reason}
     end
   end
