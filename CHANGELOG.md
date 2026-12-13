@@ -2,7 +2,8 @@
 
 ## 尚未发行（Unreleased，目标 v1.1.7）
 
-- S1.4 第二个切片：菜单与权限查询复用角色解析结果，明确区分空集合和授权不可用；API Key 签发、轮换遇到数据库连接或授权读取故障时回滚并返回 authorization_unavailable，API Key HTTP 认证故障返回 503。尚待完整 CI 验收。
+- S1.4 第三个切片：共享 HTTP 认证守卫保留允许、拒绝和授权不可用决策；权限任选其一仍保留既有并集语义，确定授权不可用时返回 503。纯认证入口不增加角色查询依赖；尚待完整验收。
+- S1.4 第二个切片：菜单与权限查询复用角色解析结果，明确区分空集合和授权不可用；API Key 签发、轮换遇到数据库连接或授权读取故障时回滚并返回 authorization_unavailable，API Key HTTP 认证故障返回 503。[PR #39](https://github.com/bruceblink/keystone-phoenix/pull/39) 已通过完整 CI 并合并。
 - S1.4 首个切片：区分角色关联正常空集合与存储不可用。主体解析、权限决策和资源范围检查在关联读取失败时拒绝旧角色兼容回退及权限快照，保留 authorization_unavailable 错误语义。[PR #38](https://github.com/bruceblink/keystone-phoenix/pull/38) 已通过完整 CI 并合并。
 - 系统管理员角色保护增加稳定 UUID 身份判断，拒绝常规命令改写系统角色编码、停用或将普通角色改为 admin；允许恢复历史编码异常和启用状态。角色元数据更新在事务锁内检查，状态修改不覆盖菜单绑定。[PR #37](https://github.com/bruceblink/keystone-phoenix/pull/37) 已合并，主线测试及 Fly.io 部署均通过。
 - 新增常规角色变更的系统管理员关联保护：显式替换、清空、指定角色撤销和兼容写入不得移除现有 admin 关联；混合批次原子拒绝，REST 和 LiveView 使用既有 role_protected 错误码。[PR #36](https://github.com/bruceblink/keystone-phoenix/pull/36) 已通过完整 CI 并合并；合并后主线复验以实际结果为准。

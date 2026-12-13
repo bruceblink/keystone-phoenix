@@ -5,6 +5,7 @@ defmodule KeystonePhoenixWeb.Plugs.Authenticate do
 
   alias KeystonePhoenix.Auth
   alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Principal
   alias KeystonePhoenixWeb.ApiResponse
 
   def init(opts), do: opts
@@ -58,6 +59,13 @@ defmodule KeystonePhoenixWeb.Plugs.Authenticate do
     |> halt()
   end
 
+  defp render_authentication_error(conn, {:error, :authorization_unavailable}) do
+    conn
+    |> put_status(:service_unavailable)
+    |> Phoenix.Controller.json(ApiResponse.error(:authorization_unavailable, "授权服务暂不可用"))
+    |> halt()
+  end
+
   defp render_authentication_error(conn, {:error, :invalid_user_ids}) do
     conn
     |> put_status(:unprocessable_entity)
@@ -73,40 +81,73 @@ defmodule KeystonePhoenixWeb.Plugs.Authenticate do
   end
 
   defp authorize(user, conn, opts) do
-    cond do
-      Keyword.get(opts, :admin, false) and not Authz.admin?(user) ->
-        {:error, :forbidden}
+    permissions = Keyword.get(opts, :permissions, %{})
+    scopes = Keyword.get(opts, :data_scope, %{})
+    admin? = Keyword.get(opts, :admin, false)
 
-      not permission_allowed?(user, conn, Keyword.get(opts, :permissions, %{})) ->
-        {:error, :permission_denied}
+    # 纯认证入口不依赖角色策略（例如退出登录）；需要授权时才解析角色。
+    if not admin? and map_size(permissions) == 0 and map_size(scopes) == 0 do
+      :ok
+    else
+      subject = Principal.from_user(user)
 
-      invalid_bulk_user_ids?(conn, Keyword.get(opts, :data_scope, %{})) ->
-        {:error, :invalid_user_ids}
-
-      not data_scope_allowed?(user, conn, Keyword.get(opts, :data_scope, %{})) ->
-        {:error, :data_scope_denied}
-
-      true ->
+      with :ok <- roles_available(subject),
+           :ok <- authorize_admin(subject, admin?),
+           :ok <- authorize_permission(subject, conn, permissions),
+           :ok <- validate_bulk_user_ids(conn, scopes),
+           true <- data_scope_allowed?(subject, conn, scopes) do
         :ok
+      else
+        false -> {:error, :data_scope_denied}
+        {:error, _reason} = error -> error
+      end
     end
   end
 
-  defp permission_allowed?(_user, _conn, permissions) when map_size(permissions) == 0, do: true
+  defp roles_available(subject) do
+    if Principal.roles_available?(subject),
+      do: :ok,
+      else: {:error, :authorization_unavailable}
+  end
 
-  defp permission_allowed?(user, conn, permissions) do
+  defp authorize_admin(_subject, false), do: :ok
+
+  defp authorize_admin(subject, true) do
+    if Principal.api_key?(subject),
+      do: {:error, :forbidden},
+      else: Authz.authorize(subject, "permission:manage")
+  end
+
+  defp authorize_permission(_subject, _conn, permissions) when map_size(permissions) == 0,
+    do: :ok
+
+  defp authorize_permission(subject, conn, permissions) do
     case Map.get(permissions, conn.private[:phoenix_action]) do
-      nil ->
-        false
-
       permission when is_binary(permission) ->
-        Authz.allowed?(user, permission, %{connection: conn})
+        Authz.authorize(subject, permission)
 
-      permissions when is_list(permissions) ->
-        Enum.any?(permissions, &(is_binary(&1) and Authz.allowed?(user, &1, %{connection: conn})))
+      alternatives when is_list(alternatives) ->
+        Enum.reduce_while(alternatives, {:error, :permission_denied}, fn
+          permission, previous when is_binary(permission) ->
+            case Authz.authorize(subject, permission) do
+              :ok -> {:halt, :ok}
+              {:error, :authorization_unavailable} = error -> {:cont, error}
+              _ -> {:cont, previous}
+            end
+
+          _permission, previous ->
+            {:cont, previous}
+        end)
 
       _permission ->
-        false
+        {:error, :permission_denied}
     end
+  end
+
+  defp validate_bulk_user_ids(conn, scopes) do
+    if invalid_bulk_user_ids?(conn, scopes),
+      do: {:error, :invalid_user_ids},
+      else: :ok
   end
 
   # 先区分无效编号和越权目标；缺少参数时仍交由控制器处理。
