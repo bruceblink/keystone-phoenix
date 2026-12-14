@@ -2,8 +2,9 @@ defmodule KeystonePhoenix.Auth.Session do
   @moduledoc "PostgreSQL-backed session, refresh family and rotation state."
 
   import Ecto.Query
+  import KeystonePhoenix.Auth.SessionRevocation, only: [revoke_family: 2, record_event: 6]
 
-  alias KeystonePhoenix.Auth.{AuthSession, RefreshToken, RefreshTokenEvent}
+  alias KeystonePhoenix.Auth.{AuthSession, RefreshToken}
   alias KeystonePhoenix.Identity
   alias KeystonePhoenix.Repo
   alias KeystonePhoenix.User
@@ -469,18 +470,6 @@ defmodule KeystonePhoenix.Auth.Session do
     :ok
   end
 
-  defp revoke_family(family_id, now) do
-    Repo.update_all(from(token in RefreshToken, where: token.refresh_family_id == ^family_id),
-      set: [revoked_at: now]
-    )
-
-    Repo.update_all(from(session in AuthSession, where: session.refresh_family_id == ^family_id),
-      set: [active: false, revoked_at: now]
-    )
-
-    :ok
-  end
-
   # 重用旧令牌时标记整个刷新族，保留 revoked_at 的首次时间。
   defp mark_family_reused(session, now) do
     Repo.update_all(
@@ -557,20 +546,6 @@ defmodule KeystonePhoenix.Auth.Session do
   @doc "在当前事务内获取与登录、刷新和账号更新相同的用户锁。"
   def lock_user(user_id),
     do: Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [user_id])
-
-  defp record_event(token_id, user_id, family_id, event_type, client_id, detail) do
-    Repo.insert!(%RefreshTokenEvent{
-      id: Identity.v7(),
-      token_id: token_id,
-      user_id: user_id,
-      refresh_family_id: family_id,
-      event_type: event_type,
-      client_id: client_id,
-      detail: detail
-    })
-
-    :ok
-  end
 
   defp normalize_client_id(value) when is_binary(value) and value != "", do: value
   defp normalize_client_id(_value), do: @default_client_id
