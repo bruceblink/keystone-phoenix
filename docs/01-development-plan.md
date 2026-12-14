@@ -1,5 +1,7 @@
 # Keystone Phoenix 开发计划
 
+> **2026-12-14 开发冻结：** 本文件转为历史研发与迁移盘点依据，不再调度独立主线开发。遵循[冻结与退役规范](development-freeze.md)。新产品能力在 Keylo 实现；必要安全与迁移修复仍需完整验收。
+
 鉴权与授权统一架构见 [`08-auth-authorization-parity-architecture.md`](08-auth-authorization-parity-architecture.md)。本文件同时记录 Phoenix 本地执行顺序和与 Keystone Native 的跨项目验收要求。
 
 ## 1.0 发布目标与后续维护
