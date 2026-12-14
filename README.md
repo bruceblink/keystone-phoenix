@@ -1,5 +1,7 @@
 # Keystone Phoenix
 
+> **开发冻结（2026-12-14）：** 新功能统一迁往 [Keylo](https://github.com/bruceblink/Keylo)。本仓库不再作为独立产品研发；仅保留现有生产服务必要的安全、故障及迁移维护。ForgeLab 后期接入 Keylo 3.0，当前接入不变。[冻结与退役规范](docs/development-freeze.md)。下文版本、能力和旧路线为现有实现及历史记录，不代表继续推进授权。
+
 基于 Elixir、Phoenix、Phoenix LiveView 和 PostgreSQL 的后台管理与身份授权服务。
 
 Keystone Phoenix 是 Keystone 的后端实现，提供统一的 REST API、内置管理界面、用户与组织管理、身份认证、权限控制、操作审计和后台任务。它以服务端为中心实现管理交互，同时支持独立前端接入。
