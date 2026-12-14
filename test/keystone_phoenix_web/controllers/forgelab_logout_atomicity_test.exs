@@ -119,29 +119,37 @@ defmodule KeystonePhoenixWeb.ForgeLabLogoutAtomicityTest do
   defp logout(refresh_token) do
     build_conn()
     |> init_test_session(%{LiveViewSessionController.session_key() => refresh_token})
-    |> get(
-      "/forgelab/session?" <>
-        URI.encode_query(%{"target_origin" => @origin, "action" => "logout"})
-    )
+    |> put_req_header("origin", @origin)
+    |> put_req_header("content-type", "application/json")
+    |> post("/forgelab/session/logout", Jason.encode!(%{"target_origin" => @origin}))
   end
 
   defp assert_confirmed(conn) do
-    body = response(conn, 200)
-    assert body =~ ~s("status":"logged_out")
-    assert body =~ ~s("authenticated":false)
-    refute body =~ ~s("accessToken")
+    body = json_response(conn, 200)
+
+    assert body == %{
+             "type" => "keystone-forgelab-session",
+             "authenticated" => false,
+             "status" => "logged_out",
+             "targetOrigin" => @origin
+           }
+
     assert is_nil(get_session(conn, LiveViewSessionController.session_key()))
     assert get_resp_header(conn, "cache-control") == ["no-store"]
   end
 
   defp assert_unavailable(conn, refresh_token) do
-    body = response(conn, 200)
-    assert body =~ ~s("status":"unavailable")
-    assert body =~ ~s("errorCode":"service_unavailable")
-    assert body =~ ~s("authenticated":false)
-    refute body =~ ~s("status":"logged_out")
-    refute body =~ ~s("accessToken")
-    refute body =~ refresh_token
+    body = json_response(conn, 503)
+
+    assert body == %{
+             "type" => "keystone-forgelab-session",
+             "authenticated" => false,
+             "status" => "unavailable",
+             "errorCode" => "service_unavailable",
+             "targetOrigin" => @origin
+           }
+
+    refute conn.resp_body =~ refresh_token
     assert get_session(conn, LiveViewSessionController.session_key()) == refresh_token
     assert get_resp_header(conn, "cache-control") == ["no-store"]
   end

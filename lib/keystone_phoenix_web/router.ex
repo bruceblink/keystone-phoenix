@@ -28,6 +28,11 @@ defmodule KeystonePhoenixWeb.Router do
     plug :fetch_session
   end
 
+  pipeline :forgelab_logout do
+    plug :accepts, ["json"]
+    plug :fetch_session
+  end
+
   pipeline :api do
     # JSON 请求和 XLSX 下载共用认证管线。审计由控制器入口登记一次。
     plug :accepts, ["json", "xlsx"]
@@ -113,6 +118,12 @@ defmodule KeystonePhoenixWeb.Router do
     pipe_through :forgelab_bridge
 
     get "/session", ForgeLabSessionController, :show
+  end
+
+  scope "/forgelab", KeystonePhoenixWeb do
+    pipe_through :forgelab_logout
+
+    post "/session/logout", ForgeLabSessionController, :logout
   end
 
   scope "/", KeystonePhoenixWeb do
