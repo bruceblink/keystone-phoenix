@@ -2,7 +2,9 @@
 
 ## 尚未发行（Unreleased，目标 v1.1.7）
 
-- S1.4 第十七个切片候选：ForgeLab 浏览器注销基于加密 Cookie 中刷新凭据的精确持久化摘要，在用户锁事务内重新绑定会话及刷新族，同时撤销并记录 REVOKED 审计；只有确认撤销或不存在对应会话后才清除 Cookie 并返回 logged_out，存储或审计失败返回 unavailable + service_unavailable，保留 Cookie 以重试。轮换前凭据仅撤销原族，不影响替代登录，重复注销不重复写审计。新增 6 项回归，其中实际 PostgreSQL 审计写入错误发生在会话和刷新族更新之后并验证完整回滚；完整默认 704 项、集成 221 项通过，覆盖率 65.87%，远端 CI 待验收。
+- S1.4 第十八个切片候选：新增受控 JSON POST /forgelab/session/logout，要求单一浏览器 Origin、HTTPS 配置白名单及请求体目标严格匹配，只对该路径开放 credentialed CORS。确认撤销返回 200 logged_out，存储故障返回 503 unavailable 并保留 Cookie。旧 GET 注销仅在实际 Referer 来源匹配且 Origin 不冲突时临时兼容，缺失或不可信来源返回 403；迁移完成后再删除旧路径的注销分支。新增 6 项协议回归，原 6 项原子回滚测试切换至 POST；定向 21 项、完整默认 710 项、集成 221 项通过，覆盖率 65.98%，远端 CI 待验收。
+
+- S1.4 第十七个切片：ForgeLab 浏览器注销基于加密 Cookie 中刷新凭据的精确持久化摘要，在用户锁事务内重新绑定会话及刷新族，同时撤销并记录 REVOKED 审计；只有确认撤销或不存在对应会话后才清除 Cookie 并返回 logged_out，存储或审计失败返回 unavailable + service_unavailable，保留 Cookie 以重试。轮换前凭据仅撤销原族，不影响替代登录，重复注销不重复写审计。新增 6 项回归，其中实际 PostgreSQL 审计写入错误发生在会话和刷新族更新之后并验证完整回滚；完整默认 704 项、集成 221 项通过，覆盖率 65.87%，[PR #58](https://github.com/bruceblink/keystone-phoenix/pull/58) 已通过完整 CI、Rebase 合并及主线部署。
 
 - S1.4 第十六个切片：ForgeLab 能力计算复用结构化授权读取，所有能力从同一次权限并集产生，域入口拒绝 API Key；REST 授权存储故障返回 503 authorization_unavailable，不返回空能力或降级成功；浏览器桥接区分 signed_out 与 unavailable，并传递 errorCode，不在故障响应中附带凭据或撤销共享会话。新增 7 项故障及兼容回归，原有 8 项 ForgeLab 集成测试通过；完整 698 项默认、221 项集成通过，覆盖率 65.80%，[PR #57](https://github.com/bruceblink/keystone-phoenix/pull/57) 已通过完整 CI、Rebase 合并及主线部署；ForgeLab 接收方见 PR #76。
 

@@ -4,31 +4,67 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
   alias KeystonePhoenix.Auth.SessionRevocation
   alias KeystonePhoenix.Auth.BrowserSession
   alias KeystonePhoenix.ForgeLab.Access
+  alias KeystonePhoenixWeb.ForgeLabOrigin
   alias KeystonePhoenixWeb.LiveViewSessionController
 
   @message_type "keystone-forgelab-session"
 
   @doc "通过受控跨窗口消息把当前 Keystone 会话交给 ForgeLab。"
   def show(conn, params) do
-    with {:ok, target_origin} <- target_origin(params["target_origin"]),
-         {:ok, conn, message} <- session_message(conn, params["action"], target_origin) do
-      render_bridge(conn, target_origin, message)
-    else
-      {:error, :invalid_origin} ->
-        send_resp(conn, :bad_request, "invalid target origin")
+    origin = params["target_origin"]
+
+    cond do
+      not ForgeLabOrigin.allowed?(origin) ->
+        conn |> no_store() |> send_resp(:bad_request, "invalid target origin")
+
+      params["action"] == "logout" ->
+        # Retain a limited compatibility window for deployed GET clients.
+        # Referer must be a real browser source, not merely a query parameter.
+        if ForgeLabOrigin.legacy_matches?(conn, origin) do
+          {conn, message, _status} = logout_message(conn, origin)
+          render_bridge(conn, origin, message)
+        else
+          conn |> no_store() |> send_resp(:forbidden, "invalid logout source")
+        end
+
+      true ->
+        {:ok, conn, message} = session_message(conn, params["action"], origin)
+        render_bridge(conn, origin, message)
     end
   end
 
-  defp session_message(conn, "logout", target_origin) do
+  @doc "Credentialed POST logout; never accepts a caller-supplied origin in place of Origin."
+  def logout(conn, _params) do
+    origin = conn.body_params["target_origin"]
+
+    if json_request?(conn) and ForgeLabOrigin.request_matches?(conn, origin) do
+      {conn, message, status} = logout_message(conn, origin)
+      conn |> no_store() |> put_status(status) |> json(message)
+    else
+      conn |> no_store() |> send_resp(:forbidden, "invalid logout source")
+    end
+  end
+
+  defp json_request?(conn) do
+    case get_req_header(conn, "content-type") do
+      [content_type] ->
+        match?({:ok, "application", "json", _}, Plug.Conn.Utils.media_type(content_type))
+
+      _ ->
+        false
+    end
+  end
+
+  defp logout_message(conn, origin) do
     key = LiveViewSessionController.session_key()
 
     case SessionRevocation.browser_logout(get_session(conn, key)) do
       {:ok, _outcome} ->
-        # 只在撤销已提交或确认没有对应会话后清除 Cookie，保留 CSRF 状态。
-        {:ok, delete_session(conn, key), unauthenticated_message(target_origin, "logged_out")}
+        {delete_session(conn, key), unauthenticated_message(origin, "logged_out"), :ok}
 
       {:error, :unavailable} ->
-        {:ok, conn, failure_message(target_origin, "unavailable", "service_unavailable")}
+        {conn, failure_message(origin, "unavailable", "service_unavailable"),
+         :service_unavailable}
     end
   end
 
@@ -104,9 +140,7 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
 
     conn
     |> delete_resp_header("x-frame-options")
-    |> put_resp_header("cache-control", "no-store")
-    |> put_resp_header("pragma", "no-cache")
-    |> put_resp_header("expires", "0")
+    |> no_store()
     |> put_resp_header("cross-origin-opener-policy", "unsafe-none")
     |> put_resp_header(
       "content-security-policy",
@@ -117,16 +151,10 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
     |> send_resp(:ok, html)
   end
 
-  defp target_origin(origin) do
-    allowed_origins = Application.get_env(:keystone_phoenix, :cors_allowed_origins, [])
-
-    if is_binary(origin) and origin in allowed_origins and valid_origin?(origin),
-      do: {:ok, origin},
-      else: {:error, :invalid_origin}
-  end
-
-  defp valid_origin?(origin) do
-    uri = URI.parse(origin)
-    uri.scheme == "https" and is_binary(uri.host) and uri.path in [nil, ""] and uri.query == nil
+  defp no_store(conn) do
+    conn
+    |> put_resp_header("cache-control", "no-store")
+    |> put_resp_header("pragma", "no-cache")
+    |> put_resp_header("expires", "0")
   end
 end

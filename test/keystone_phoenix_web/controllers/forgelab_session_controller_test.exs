@@ -87,6 +87,7 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionControllerTest do
       |> Phoenix.ConnTest.init_test_session(%{
         LiveViewSessionController.session_key() => tokens.refresh_token
       })
+      |> put_req_header("referer", @target_origin <> "/")
       |> get(bridge_path("action=logout"))
 
     assert response(conn, 200) =~ "\"status\":\"logged_out\""

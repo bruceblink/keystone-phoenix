@@ -8,6 +8,8 @@ defmodule KeystonePhoenixWeb.Plugs.SecurityHeaders do
 
   import Plug.Conn
 
+  alias KeystonePhoenixWeb.ForgeLabOrigin
+
   @security_headers [
     {"x-content-type-options", "nosniff"},
     {"x-frame-options", "DENY"},
@@ -29,6 +31,15 @@ defmodule KeystonePhoenixWeb.Plugs.SecurityHeaders do
   @doc "添加安全响应头；允许来源的 OPTIONS 请求直接返回 204。"
   def call(conn, _opts) do
     conn = add_security_headers(conn)
+
+    if conn.request_path == "/forgelab/session/logout" do
+      logout_cors(conn)
+    else
+      regular_cors(conn)
+    end
+  end
+
+  defp regular_cors(conn) do
     allowed_origins = allowed_origins()
 
     case request_origin(conn) do
@@ -47,6 +58,41 @@ defmodule KeystonePhoenixWeb.Plugs.SecurityHeaders do
 
       _ ->
         conn
+    end
+  end
+
+  # Cookie credentials are granted only to this exact POST integration endpoint.
+  # CORS headers are not authorization; the controller repeats Origin/body validation.
+  defp logout_cors(conn) do
+    conn = put_resp_header(conn, "vary", "origin")
+
+    case get_req_header(conn, "origin") do
+      [origin] ->
+        if ForgeLabOrigin.allowed?(origin) do
+          logout_cors_response(conn, origin)
+        else
+          conn
+        end
+
+      _ ->
+        conn
+    end
+  end
+
+  defp logout_cors_response(conn, origin) do
+    conn =
+      conn
+      |> put_resp_header("access-control-allow-origin", origin)
+      |> put_resp_header("access-control-allow-credentials", "true")
+      |> put_resp_header("access-control-allow-methods", "POST,OPTIONS")
+      |> put_resp_header("access-control-allow-headers", "content-type")
+      |> put_resp_header("access-control-max-age", "600")
+      |> put_resp_header("cache-control", "no-store")
+
+    if conn.method == "OPTIONS" do
+      conn |> send_resp(204, "") |> halt()
+    else
+      conn
     end
   end
 

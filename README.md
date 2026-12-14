@@ -9,8 +9,8 @@ Keystone Phoenix 是 Keystone 的后端实现，提供统一的 REST API、内�
 ## 版本与开发状态
 
 - **最新稳定版本：** [v1.1.6](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.6)，2026-12-13 发布。该版本包含已验收的 S0、S1.1、S1.2，以及 S1.3 的管理员删除保护首个切片。
-- **当前主线：** 正在推进 v1.1.7 目标。系统管理员保护、会话存储和目标范围故障分类、领域授权、角色及菜单元数据和严格列表查询已合并；详情查询故障传播已合并；本人资料严格读取已合并；LiveView 权限快照故障传播已合并；登录完整投影及会话初始化故障传播已合并；开发与测试 JWT 密钥冷启动并发修复已合并；LiveView 新会话初始授权快照事务边界已合并；ForgeLab 授权错误映射已合并；共享会话注销确认与撤销事务候选待远端验收。S1.3、S1.4 尚未整体关闭，仍须收敛其他授权入口、权限快照及实际事务中途故障。
-- **开发验收：** [PR #57 CI 49223141613](https://github.com/bruceblink/keystone-phoenix/actions/runs/49223141613) 通过 698 项默认、221 项集成测试，覆盖率 65.80%；已 Rebase 合并，源分支已删除。[主线 CI 49223748943](https://github.com/bruceblink/keystone-phoenix/actions/runs/49223748943) 测试及 Fly.io 部署成功。S1.4 第十七个切片候选通过 704 项默认、221 项集成测试，覆盖率 65.87%；新增 6 项共享会话注销与事务故障回归，远端 CI 待验收。ForgeLab 客户端联合适配见 [PR #76](https://github.com/bruceblink/forgelab/pull/76)。
+- **当前主线：** 正在推进 v1.1.7 目标。系统管理员保护、会话存储和目标范围故障分类、领域授权、角色及菜单元数据和严格列表查询已合并；详情查询故障传播已合并；本人资料严格读取已合并；LiveView 权限快照故障传播已合并；登录完整投影及会话初始化故障传播已合并；开发与测试 JWT 密钥冷启动并发修复已合并；LiveView 新会话初始授权快照事务边界已合并；ForgeLab 授权错误映射已合并；共享会话注销确认与撤销事务已合并；受控 POST 注销与旧 GET 兼容迁移候选待远端验收。S1.3、S1.4 尚未整体关闭，仍须收敛其他授权入口、权限快照及实际事务中途故障。
+- **开发验收：** [PR #58 CI 49230542585](https://github.com/bruceblink/keystone-phoenix/actions/runs/49230542585) 通过 704 项默认、221 项集成测试，覆盖率 65.87%；已 Rebase 合并，源分支已删除。[主线 CI 49275436984](https://github.com/bruceblink/keystone-phoenix/actions/runs/49275436984) 测试及 Fly.io 部署成功。S1.4 第十八个切片候选通过 710 项默认、221 项集成测试，覆盖率 65.98%；新增 6 项注销协议与来源校验回归，远端 CI 待验收。ForgeLab 正式地址为 https://lab.likanug.top，现有 Fly 来源配置与之匹配；前端 POST 适配独立验收。
 - **发行边界：** 应用源码版本见 [mix.exs](mix.exs)，实际稳定版本以 GitHub Release 和对应镜像摘要为准。主线新增修复不属于已经发布的 v1.1.6。
 - **依赖维护：** [Issue #45](https://github.com/bruceblink/keystone-phoenix/issues/45) 的 Passkey 依赖修复已通过完整 CI 并合并，直接使用 Wax，保留已有数据库结构。生产部署及真实硬件验收以实际结果为准。
 
