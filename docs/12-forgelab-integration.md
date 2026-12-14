@@ -2,7 +2,7 @@
 
 ## 当前版本边界
 
-ForgeLab 身份接入已有 v1.1.0 的功能基线。v1.1.6 候选包含已验收的授权读取与会话快照安全修复，不新增 ForgeLab 支付、远程实验或权益协议。S4 仍须验收安全注销、来源/CSRF、真实浏览器登录刷新退出及匿名、普通、付费、管理员和撤权矩阵；不得将当前代码存在或 Fly 部署成功解释为跨站生产链路已验收。参见 [开发计划](01-development-plan.md) 与 [发行说明](14-release-v1.1.6.md)。
+ForgeLab 身份接入已有 v1.1.0 的功能基线。v1.1.6 已发行；v1.1.7 主线候选包含后续授权读取、会话快照和 ForgeLab 错误传播安全修复，不新增 ForgeLab 支付、远程实验或权益协议。S4 仍须验收安全注销、来源/CSRF、真实浏览器登录刷新退出及匿名、普通、付费、管理员和撤权矩阵；不得将当前代码存在或 Fly 部署成功解释为跨站生产链路已验收。参见 [开发计划](01-development-plan.md) 与 [发行说明](14-release-v1.1.6.md)。
 
 ## 术语和命名
 
@@ -69,6 +69,19 @@ Keystone 的现有 OIDC 模块用于把外部身份提供商接入 Keystone。�
 ```
 
 `plan`、`entitlements` 和 `capabilities` 由 Keystone 当前数据库状态计算。ForgeLab 前端只使用它们更新界面。真正的受保护资源仍必须在服务端重复执行权限检查。
+
+### 能力读取和会话桥接故障契约（v1.1.7 主线候选）
+
+有效人类会话且权限读取成功时，正常响应为 HTTP 200。没有有效角色或权限的用户仍是已登录的 free 用户，不能将策略存储故障作为此成功结果。角色或权限存储读取失败时，能力接口返回 HTTP 503、标准错误码 `authorization_unavailable`、`data: null`，保留 `cache-control: no-store`。API Key 继续返回 403，匿名或失效 Bearer 会话继续返回 401。
+
+浏览器 `/forgelab/session` 桥接保留 HTTP 200 HTML 消息载体、来源校验和现有安全响应头。成功、缺失或无效会话、显式注销保持原消息类型和状态。故障消息使用 `authenticated: false`，不附带 `accessToken`、`access` 或 refresh token：
+
+- `status: unavailable`，`errorCode: authorization_unavailable`：会话恢复成功，当前权限存储读取失败。
+- `status: unavailable`，`errorCode: service_unavailable`：会话恢复服务不可用。
+- `status: denied`，`errorCode: permission_denied`：明确拒绝非人类主体；正常浏览器恢复只产生人类主体。
+- `status: signed_out`：缺少或无效刷新凭据，不表示存储故障。
+
+故障不主动撤销共享会话，也不清除其 Cookie。桥接恢复可能先更新会话空闲期限；不保证恢复写入与后续授权读取属于同一事务。ForgeLab 应在失败后清除内存中的访问令牌及受保护能力，区分服务不可用与正常退出并允许重试。已只读检查 ForgeLab 当前 main 的 `web/src/auth.ts`，现有消费方尚不解析 `errorCode`，需要独立开发和浏览器验收；本切片不改变 ForgeLab 前端源码，不将服务端测试等同于生产跨站链路通过。
 
 ## 部署要求
 
