@@ -89,7 +89,7 @@ Keystone 的现有 OIDC 模块用于把外部身份提供商接入 Keystone。�
 
 存储读取、会话/刷新族更新或审计写入失败时，返回 `authenticated: false`、`status: unavailable`、`errorCode: service_unavailable`，保留 Cookie 供重试；不能发送令牌或宣称已退出。ForgeLab PR #76 的注销状态机已经支持未确认注销时清理本地状态且不自动恢复，并允许重试注销。服务端新增真实 PostgreSQL 中途写入故障回归，不代表浏览器 Cookie 与生产双站点链路已经验收。
 
-### 安全 POST 注销迁移（第十八个切片候选）
+### 安全 POST 注销迁移（第十八个切片已合并）
 
 正式 ForgeLab 地址为 `https://lab.likanug.top`，Keystone Phoenix 地址为 `https://dash.likanug.top`。两者均为 HTTPS、同站点但不同来源；仓库 fly.toml 的 `CORS_ALLOWED_ORIGINS` 已配置前者，本轮不修改配置。
 
@@ -100,6 +100,12 @@ Keystone 的现有 OIDC 模块用于把外部身份提供商接入 Keystone。�
 旧 GET action=logout 暂时保留原 HTML 消息契约，但必须有与白名单目标完全匹配的实际 Referer 来源；如 Origin 存在也须匹配。缺失或错误 Referer 返回 403。某些隐私策略可能导致旧客户端退出失败；不放宽校验。先验收和部署新服务端，再按 ForgeLab 自身发布门禁切换新客户端，最后单独删除 GET 注销分支。不要将浏览器禁止读取响应（CORS/CSP）视为阻止状态变更。缺少 Cookie 的幂等成功不表示其他会话已经撤销。
 
 本地服务端协议及事务专项 21 项通过；消费方模拟同站点 HTTPS Chromium 验证测试 Cookie 发送、503 保留和 200 清除。真实生产登录、Cookie、COOP/COEP 与跨站链路、并发刷新/注销及其他 REST/LiveView 撤销入口仍待验收，不关闭 S4。
+
+服务端 PR #59 已合并并部署，准确主线 CI 49301111698 通过。正式域无凭据探针验证允许来源预检 204、匿名 POST 200、非法来源 POST 403、缺可信来源旧 GET 403。ForgeLab PR #77 已完整 PR 验收并合并，准确主线 CI/Browser Runtime 待复验；未部署 ForgeLab 新版本。生产 lab 首页实际响应为 COOP same-origin、COEP require-corp，仍须在真实浏览器验收当前跨来源 popup/iframe 会话通道；不得为登录降低 Unkernel 运行所需隔离策略。匿名探针不证明已登录用户的 Cookie、刷新或注销已完成生产端到端验收。
+
+### 并发事务验收（第十九个切片候选）
+
+服务端新增六项真实 PostgreSQL 独立连接回归，使用实际 user advisory lock、pg_backend_pid、pg_stat_activity 与 pg_blocking_pids 确定两个事务的等待关系和提交顺序。刷新或恢复先完成时，后续注销使该会话及新签发访问令牌失效；注销先完成时，等待中的刷新或恢复不能重新激活旧族。两个重叠注销只记录一次 REVOKED；强制替代登录先提交时，旧 Cookie 注销不能撤销新会话。专项 6 项通过，5 个固定随机种子累计 30/30；完整 716 项默认、221 项集成测试通过。此处是数据库并发回归，不证明生产浏览器已联调或跨设备会话撤销。真实浏览器迁移及旧 GET 删除门禁不变。
 
 ## 部署要求
 
