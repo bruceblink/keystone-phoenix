@@ -1,19 +1,18 @@
 defmodule KeystonePhoenix.User.Profile do
   @moduledoc "Separate the HTTP profile resource from the authenticated session's own profile."
 
-  alias KeystonePhoenix.Authz
   alias KeystonePhoenix.Authz.Command
   alias KeystonePhoenix.Authz.Principal
+  alias KeystonePhoenix.Authz.QueryScope
+  alias KeystonePhoenix.Authz.ResourceScope
   alias KeystonePhoenix.Identity
   alias KeystonePhoenix.User
 
   def read(id, options) when is_list(options) do
     with {:ok, principal} <- Command.principal(options),
-         true <- Authz.resource_scope_allowed?(principal, :profile, %{target_id: id}) do
-      read_principal(principal)
-    else
-      false -> {:error, :data_scope_denied}
-      {:error, reason} -> {:error, reason}
+         subject = Principal.from_user(principal),
+         :ok <- ResourceScope.authorize(subject, :profile, %{target_id: id}) do
+      read_principal(subject)
     end
   end
 
@@ -23,7 +22,7 @@ defmodule KeystonePhoenix.User.Profile do
   # Derive the target from the trusted server principal, never from event parameters.
   def read_self(options) when is_list(options) do
     with {:ok, principal} <- Command.principal(options) do
-      read_principal(principal)
+      read_principal(Principal.from_user(principal))
     end
   end
 
@@ -39,17 +38,21 @@ defmodule KeystonePhoenix.User.Profile do
       Principal.api_key?(principal) ->
         {:error, :permission_denied}
 
-      true ->
-        with {:ok, user} <- User.get_user(user_id) do
-          profile = User.user_to_map_with_relations(user, principal)
+      not Principal.roles_available?(principal) ->
+        {:error, :authorization_unavailable}
 
-          {:ok,
-           %{
-             "user" => profile,
-             "roleName" => profile["roleName"] || "",
-             "postName" => profile["postName"] || ""
-           }}
-        end
+      true ->
+        QueryScope.read(fn ->
+          with {:ok, user} <- User.get_user(user_id),
+               {:ok, profile} <- User.Presentation.scoped_detail(user, principal) do
+            {:ok,
+             %{
+               "user" => profile,
+               "roleName" => profile["roleName"] || "",
+               "postName" => profile["postName"] || ""
+             }}
+          end
+        end)
     end
   end
 end
