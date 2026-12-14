@@ -6,6 +6,7 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
   alias KeystonePhoenix.Auth
   alias KeystonePhoenix.Auth.BrowserSession
   alias KeystonePhoenix.Auth.Captcha
+  alias KeystonePhoenix.Auth.LoginAuthorization
   alias KeystonePhoenix.Auth.LoginLimiter
   alias KeystonePhoenix.Auth.Mfa
   alias KeystonePhoenix.Authz
@@ -25,7 +26,7 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       case LoginLimiter.check_liveview(username, remote_ip) do
         :allow ->
           case Captcha.validate(params["captchaCode"], socket.assigns.captcha_key) do
-            :ok -> Auth.login_plaintext(username, password)
+            :ok -> Auth.login_plaintext(username, password, false, :liveview)
             error -> error
           end
 
@@ -55,8 +56,8 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
 
   defp restore_existing_session(socket, refresh_token) do
     with {:ok, %{user: user, token: token}} <- BrowserSession.restore(refresh_token),
-         {:ok, current_user} <- Auth.current_login_user_result(user) do
-      tokens = %{current_user: current_user, token: token, refresh_token: refresh_token}
+         {:ok, projection} <- LoginAuthorization.prepare_session(user, :liveview) do
+      tokens = Map.merge(projection, %{token: token, refresh_token: refresh_token})
       {:ok, assign_authenticated_session(socket, user.username, tokens)}
     else
       {:error, reason}
@@ -82,7 +83,7 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
     case socket.assigns[:pending_login] do
       %{username: username, password: password} ->
         handle_login_result(
-          Auth.login_plaintext(username, password, true),
+          Auth.login_plaintext(username, password, true, :liveview),
           username,
           password,
           true,
@@ -109,7 +110,8 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
              client_id,
              String.trim(socket.assigns.mfa_code),
              true,
-             liveview_ip(socket)
+             liveview_ip(socket),
+             :liveview
            ) do
         {:ok, %{tokens: tokens}} ->
           {:noreply, authenticated_socket(socket, socket.assigns.mfa_username, tokens)}
@@ -277,7 +279,8 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
                client_id,
                String.trim(code),
                socket.assigns[:mfa_force_login] || false,
-               liveview_ip(socket)
+               liveview_ip(socket),
+               :liveview
              ) do
           {:ok, %{tokens: tokens}} ->
             {:noreply, authenticated_socket(socket, socket.assigns.mfa_username, tokens)}
@@ -391,18 +394,15 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
     assign_authenticated_session(socket, username, tokens)
   end
 
-  defp assign_authenticated_session(socket, username, tokens) do
+  defp assign_authenticated_session(socket, username, %{auth_context: auth_context} = tokens)
+       when is_map(auth_context) do
     current_user = Map.get(tokens.current_user, "userInfo", tokens.current_user)
     permissions = Map.get(tokens.current_user, "permissions", [])
-
-    case Authentication.context_result(current_user, permissions) do
-      {:ok, auth_context} ->
-        assign_session(socket, username, tokens, current_user, permissions, auth_context)
-
-      {:error, :authorization_unavailable} ->
-        Authentication.unavailable_socket(socket)
-    end
+    assign_session(socket, username, tokens, current_user, permissions, auth_context)
   end
+
+  defp assign_authenticated_session(socket, _username, _tokens),
+    do: Authentication.unavailable_socket(socket)
 
   defp assign_session(socket, username, tokens, current_user, permissions, auth_context) do
     admin? = Authz.admin?(Map.put(current_user, :permissions, permissions))
