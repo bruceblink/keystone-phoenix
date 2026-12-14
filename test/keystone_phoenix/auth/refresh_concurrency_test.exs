@@ -21,17 +21,10 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
       send(locker_pid, :release)
       await_task(lock_holder)
 
-      with_unboxed(fn ->
-        Repo.delete_all(
-          from(session in KeystonePhoenix.Auth.AuthSession,
-            where: session.user_id == ^fixture.user_id
-          )
-        )
-
-        Repo.delete_all(from(user in SysUser, where: user.user_id == ^fixture.user_id))
-      end)
+      cleanup_membership_fixture(fixture)
     end)
 
+    assert_receive {:refresh_row_locked, _locker_pid}, 5_000
     test_pid = self()
 
     tasks =
@@ -48,7 +41,6 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
     task_refs = Enum.map(tasks, fn {_pid, _monitor_ref} -> make_ref() end)
     Enum.zip(tasks, task_refs) |> Enum.each(fn {{pid, _}, ref} -> send(pid, {:refresh, ref}) end)
 
-    assert_receive {:refresh_row_locked, _locker_pid}, 5_000
     waiter_result = await_refresh_waiters(System.monotonic_time(:millisecond) + 15_000)
 
     original_session_active =
@@ -368,22 +360,22 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
 
     task =
       spawn_monitor(fn ->
-        result = with_unboxed(fn -> operation.(fixture.refresh_token) end)
-        send(parent, {result_ref, result})
+        receive do
+          :start ->
+            result = with_unboxed(fn -> operation.(fixture.refresh_token) end)
+            send(parent, {result_ref, result})
+        end
       end)
 
     on_exit(fn ->
       release_lock_holder(lock_holder)
       await_task(lock_holder)
       if Process.alive?(elem(task, 0)), do: await_task(task)
-
-      with_unboxed(fn ->
-        Repo.delete_all(from(session in AuthSession, where: session.user_id == ^fixture.user_id))
-        Repo.delete_all(from(user in SysUser, where: user.user_id == ^fixture.user_id))
-      end)
+      cleanup_membership_fixture(fixture)
     end)
 
     assert_receive {:refresh_row_locked, locker_pid}, 5_000
+    send(elem(task, 0), :start)
     assert :ok = await_refresh_waiters(System.monotonic_time(:millisecond) + 15_000, 1)
 
     # 确认独立连接已等待行锁后，由锁持有者提交刚刚到期的空闲期限。
@@ -483,22 +475,27 @@ defmodule KeystonePhoenix.Auth.RefreshConcurrencyTest do
 
     spawn_monitor(fn ->
       with_unboxed(fn ->
-        Repo.transaction(fn ->
-          Repo.query!("SELECT id FROM auth_sessions WHERE jti = $1 FOR UPDATE", [jti_bytes])
-          send(test_pid, {:refresh_row_locked, self()})
+        Repo.transaction(
+          fn ->
+            %Postgrex.Result{num_rows: 1} =
+              Repo.query!("SELECT id FROM auth_sessions WHERE jti = $1 FOR UPDATE", [jti_bytes])
 
-          receive do
-            :release ->
-              :ok
+            send(test_pid, {:refresh_row_locked, self()})
 
-            :expire_and_release ->
-              Repo.update_all(from(session in AuthSession, where: session.jti == ^jti),
-                set: [idle_expires_at: DateTime.utc_now()]
-              )
-          after
-            10_000 -> Repo.rollback(:lock_timeout)
-          end
-        end)
+            receive do
+              :release ->
+                :ok
+
+              :expire_and_release ->
+                Repo.update_all(from(session in AuthSession, where: session.jti == ^jti),
+                  set: [idle_expires_at: DateTime.utc_now()]
+                )
+            after
+              25_000 -> Repo.rollback(:lock_timeout)
+            end
+          end,
+          timeout: 30_000
+        )
       end)
     end)
   end

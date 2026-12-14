@@ -37,6 +37,20 @@ defmodule KeystonePhoenix.Auth.LoginAuthorization do
       {:error, :authorization_unavailable}
   end
 
+  @doc "Reads the complete login payload without hiding authorization or display read failures."
+  def current_login_user_result(user) do
+    with {:ok, {role_key, roles, permissions}} <- role_permissions_result(user),
+         {:ok, detail} <- User.Presentation.scoped_detail(user, user) do
+      {:ok,
+       %{
+         "userInfo" => detail,
+         "roleKey" => role_key,
+         "roles" => roles,
+         "permissions" => permissions
+       }}
+    end
+  end
+
   @doc "返回会话校验用身份字段，不读取岗位、部门和操作人名称。"
   def current_login_authorization(user) do
     case current_login_authorization_result(user) do

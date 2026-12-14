@@ -9,8 +9,8 @@ Keystone Phoenix 是 Keystone 的后端实现，提供统一的 REST API、内�
 ## 版本与开发状态
 
 - **最新稳定版本：** [v1.1.6](https://github.com/bruceblink/keystone-phoenix/releases/tag/v1.1.6)，2026-12-13 发布。该版本包含已验收的 S0、S1.1、S1.2，以及 S1.3 的管理员删除保护首个切片。
-- **当前主线：** 正在推进 v1.1.7 目标。系统管理员保护、会话存储和目标范围故障分类、领域授权、角色及菜单元数据和严格列表查询已合并；详情查询故障传播已合并；本人资料严格读取已合并；LiveView 权限快照故障传播正在验收。S1.3、S1.4 尚未整体关闭，仍须收敛其他授权入口、权限快照及实际事务中途故障。
-- **开发验收：** [PR #52 CI 49186646558](https://github.com/bruceblink/keystone-phoenix/actions/runs/49186646558) 通过 671 项默认、221 项集成测试，覆盖率 65.59%；已 Rebase 合并，源分支已删除。[主线 CI 49194798893](https://github.com/bruceblink/keystone-phoenix/actions/runs/49194798893) 测试及 Fly.io 部署成功。S1.4 第十二个切片候选完整复跑通过 676 项默认、221 项集成测试，覆盖率 65.58%；已有并发锁等待观测曾失败，复跑通过，根因未确认，远端 CI 待验收。
+- **当前主线：** 正在推进 v1.1.7 目标。系统管理员保护、会话存储和目标范围故障分类、领域授权、角色及菜单元数据和严格列表查询已合并；详情查询故障传播已合并；本人资料严格读取已合并；LiveView 权限快照故障传播已合并；登录完整投影及会话初始化故障传播候选待远端验收。S1.3、S1.4 尚未整体关闭，仍须收敛其他授权入口、权限快照及实际事务中途故障。
+- **开发验收：** [PR #53 CI 49212461296](https://github.com/bruceblink/keystone-phoenix/actions/runs/49212461296) 通过 676 项默认、221 项集成测试，覆盖率 65.58%；已 Rebase 合并，源分支已删除。[主线 CI 49214829459](https://github.com/bruceblink/keystone-phoenix/actions/runs/49214829459) 测试及 Fly.io 部署成功。S1.4 第十三个切片候选在隔离环境最终通过 684 项默认、221 项集成测试，覆盖率 65.66%；新增 8 项回归，修正刷新并发测试的锁获取顺序，保留间歇故障审计，远端 CI 待验收。
 - **发行边界：** 应用源码版本见 [mix.exs](mix.exs)，实际稳定版本以 GitHub Release 和对应镜像摘要为准。主线新增修复不属于已经发布的 v1.1.6。
 - **依赖维护：** [Issue #45](https://github.com/bruceblink/keystone-phoenix/issues/45) 的 Passkey 依赖修复已通过完整 CI 并合并，直接使用 Wax，保留已有数据库结构。生产部署及真实硬件验收以实际结果为准。
 
