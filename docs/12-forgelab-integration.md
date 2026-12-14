@@ -81,7 +81,15 @@ Keystone 的现有 OIDC 模块用于把外部身份提供商接入 Keystone。�
 - `status: denied`，`errorCode: permission_denied`：明确拒绝非人类主体；正常浏览器恢复只产生人类主体。
 - `status: signed_out`：缺少或无效刷新凭据，不表示存储故障。
 
-故障不主动撤销共享会话，也不清除其 Cookie。桥接恢复可能先更新会话空闲期限；不保证恢复写入与后续授权读取属于同一事务。ForgeLab 应在失败后清除内存中的访问令牌及受保护能力，区分服务不可用与正常退出并允许重试。已只读检查 ForgeLab 当前 main 的 `web/src/auth.ts`，现有消费方尚不解析 `errorCode`，需要独立开发和浏览器验收；本切片不改变 ForgeLab 前端源码，不将服务端测试等同于生产跨站链路通过。
+故障不主动撤销共享会话，也不清除其 Cookie。桥接恢复可能先更新会话空闲期限；不保证恢复写入与后续授权读取属于同一事务。ForgeLab 应在失败后清除内存中的访问令牌及受保护能力，区分服务不可用与正常退出并允许重试。服务端 [PR #57](https://github.com/bruceblink/keystone-phoenix/pull/57) 已合并及部署；消费方 [ForgeLab PR #76](https://github.com/bruceblink/forgelab/pull/76) 实现结构化故障处理与本地权限清理，远端与生产跨站验收独立执行。
+
+### 共享会话注销确认契约（第十七个切片候选）
+
+现有 `action=logout` 桥接仍使用原 HTTP 200 HTML 载体。服务端根据加密 Cookie 中刷新凭据的精确持久化摘要定位原会话与刷新族，在同一用户锁事务内撤销会话、全部族内刷新记录并记录 REVOKED 审计。只有已提交撤销、已完整撤销或没有对应的持久化会话才确认 `logged_out` 并清除刷新凭据字段；重复请求幂等。轮换前或过期的已保存凭据只允许撤销其原族，不授予认证能力，也不撤销替代登录。
+
+存储读取、会话/刷新族更新或审计写入失败时，返回 `authenticated: false`、`status: unavailable`、`errorCode: service_unavailable`，保留 Cookie 供重试；不能发送令牌或宣称已退出。ForgeLab PR #76 的注销状态机已经支持未确认注销时清理本地状态且不自动恢复，并允许重试注销。服务端新增真实 PostgreSQL 中途写入故障回归，不代表浏览器 Cookie 与生产双站点链路已经验收。
+
+本轮未改 GET 注销方法。来源白名单及 CSP 不是请求发起者的 CSRF 证明；GET 状态变更仍需跨项目协调迁移至明确的安全请求协议。不能将本切片验收解释为已关闭 S4 注销或 CSRF 门禁。其他 REST/LiveView 容错撤销调用方仍待治理。
 
 ## 部署要求
 

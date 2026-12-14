@@ -2,7 +2,9 @@
 
 ## 尚未发行（Unreleased，目标 v1.1.7）
 
-- S1.4 第十六个切片候选：ForgeLab 能力计算复用结构化授权读取，所有能力从同一次权限并集产生，域入口拒绝 API Key；REST 授权存储故障返回 503 authorization_unavailable，不返回空能力或降级成功；浏览器桥接区分 signed_out 与 unavailable，并传递 errorCode，不在故障响应中附带凭据或撤销共享会话。新增 7 项故障及兼容回归，原有 8 项 ForgeLab 集成测试通过；完整 698 项默认、221 项集成通过，覆盖率 65.80%，远端 CI 待验收。
+- S1.4 第十七个切片候选：ForgeLab 浏览器注销基于加密 Cookie 中刷新凭据的精确持久化摘要，在用户锁事务内重新绑定会话及刷新族，同时撤销并记录 REVOKED 审计；只有确认撤销或不存在对应会话后才清除 Cookie 并返回 logged_out，存储或审计失败返回 unavailable + service_unavailable，保留 Cookie 以重试。轮换前凭据仅撤销原族，不影响替代登录，重复注销不重复写审计。新增 6 项回归，其中实际 PostgreSQL 审计写入错误发生在会话和刷新族更新之后并验证完整回滚；完整默认 704 项、集成 221 项通过，覆盖率 65.87%，远端 CI 待验收。
+
+- S1.4 第十六个切片：ForgeLab 能力计算复用结构化授权读取，所有能力从同一次权限并集产生，域入口拒绝 API Key；REST 授权存储故障返回 503 authorization_unavailable，不返回空能力或降级成功；浏览器桥接区分 signed_out 与 unavailable，并传递 errorCode，不在故障响应中附带凭据或撤销共享会话。新增 7 项故障及兼容回归，原有 8 项 ForgeLab 集成测试通过；完整 698 项默认、221 项集成通过，覆盖率 65.80%，[PR #57](https://github.com/bruceblink/keystone-phoenix/pull/57) 已通过完整 CI、Rebase 合并及主线部署；ForgeLab 接收方见 PR #76。
 
 - S1.4 第十五个切片：抽取共享 AuthorizationSnapshot，LiveView 密码及 MFA 新登录在用户锁事务内、会话持久化前完成完整投影和初始授权快照，服务端传递已准备的快照，不在提交后重复执行初始快照读取。普通 API 登录保持原响应契约，浏览器恢复与受保护回调保留既有故障处理。新增 4 项回归，实际 PostgreSQL 查询故障验证无孤立会话、强制登录保留旧会话、MFA 挑战与恢复码消耗回滚且可重试；隔离环境 691 项默认、221 项集成通过，覆盖率 65.75%，[PR #56](https://github.com/bruceblink/keystone-phoenix/pull/56) 已通过完整 CI、Rebase 合并及主线部署。
 

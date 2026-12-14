@@ -1,7 +1,7 @@
 defmodule KeystonePhoenixWeb.ForgeLabSessionController do
   use KeystonePhoenixWeb, :controller
 
-  alias KeystonePhoenix.Auth
+  alias KeystonePhoenix.Auth.SessionRevocation
   alias KeystonePhoenix.Auth.BrowserSession
   alias KeystonePhoenix.ForgeLab.Access
   alias KeystonePhoenixWeb.LiveViewSessionController
@@ -21,16 +21,15 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
 
   defp session_message(conn, "logout", target_origin) do
     key = LiveViewSessionController.session_key()
-    Auth.logout(get_session(conn, key))
 
-    # 退出共享会话时保留打开页面使用的 CSRF 状态。
-    {:ok, delete_session(conn, key),
-     %{
-       "type" => @message_type,
-       "authenticated" => false,
-       "status" => "logged_out",
-       "targetOrigin" => target_origin
-     }}
+    case SessionRevocation.browser_logout(get_session(conn, key)) do
+      {:ok, _outcome} ->
+        # 只在撤销已提交或确认没有对应会话后清除 Cookie，保留 CSRF 状态。
+        {:ok, delete_session(conn, key), unauthenticated_message(target_origin, "logged_out")}
+
+      {:error, :unavailable} ->
+        {:ok, conn, failure_message(target_origin, "unavailable", "service_unavailable")}
+    end
   end
 
   defp session_message(conn, _action, target_origin) do
