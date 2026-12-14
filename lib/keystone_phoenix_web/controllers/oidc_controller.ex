@@ -142,6 +142,9 @@ defmodule KeystonePhoenixWeb.OidcController do
   defp render_error(conn, :authorization_unavailable),
     do: error(conn, :authorization_unavailable, "外部认证服务暂不可用", :service_unavailable)
 
+  defp render_error(conn, :unavailable),
+    do: error(conn, :service_unavailable, "认证会话暂不可用", :service_unavailable)
+
   defp render_error(conn, reason) do
     Log.record_login(conn, "oidc", 0, "OIDC 登录失败: #{error_message(reason)}")
     error(conn, :invalid_credential, "外部身份认证失败", :unauthorized)

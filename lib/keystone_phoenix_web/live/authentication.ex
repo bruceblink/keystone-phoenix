@@ -233,20 +233,19 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
     end
   end
 
-  defp unavailable_connection(socket) do
-    # 清理当前连接的敏感缓存，不执行 logout 或依赖数据库的验证码读取。
+  defp unavailable_connection(socket), do: {:halt, unavailable_socket(socket)}
+
+  @doc "Clear this connection without revoking a shared server-side session."
+  def unavailable_socket(socket) do
     current_uri = socket.assigns[:current_uri] || "/"
 
-    socket =
-      socket
-      |> LoginState.reset()
-      |> assign(
-        current_uri: current_uri,
-        captcha_enabled: true,
-        login_error: "认证服务暂不可用，请刷新页面后重试"
-      )
-
-    {:halt, socket}
+    socket
+    |> LoginState.reset()
+    |> assign(
+      current_uri: current_uri,
+      captcha_enabled: true,
+      login_error: "认证服务暂不可用，请刷新页面后重试"
+    )
   end
 
   defp expire_connection(socket) do

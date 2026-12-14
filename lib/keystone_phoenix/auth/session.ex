@@ -127,10 +127,11 @@ defmodule KeystonePhoenix.Auth.Session do
            true <- user.status == 1,
            {:ok, token} <- verify_current_refresh(session, jti, refresh_token),
            {:ok, tokens} <- issue_tokens.(user, session),
+           {:ok, current_user} <- KeystonePhoenix.Auth.current_login_user_result(user),
            now <- DateTime.utc_now(),
            :ok <- verify_refresh_deadlines(session, token, now),
            :ok <- persist_rotation(session, jti, tokens, now) do
-        Map.put(tokens, :current_user, KeystonePhoenix.Auth.current_login_user(user))
+        Map.put(tokens, :current_user, current_user)
       else
         {:reuse, reason} -> {:error, reason}
         {:error, reason} -> Repo.rollback(reason)

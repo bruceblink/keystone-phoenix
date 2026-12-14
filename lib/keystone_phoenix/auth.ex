@@ -159,7 +159,7 @@ defmodule KeystonePhoenix.Auth do
                     ) do
                {:ok,
                 %{
-                  tokens: Map.put(tokens, :current_user, current_login_user(user)),
+                  tokens: tokens,
                   verification: verification
                 }}
              end
@@ -289,7 +289,7 @@ defmodule KeystonePhoenix.Auth do
 
         _ ->
           with {:ok, tokens} <- issue_pair(user, force_login, client_id) do
-            {:ok, {:authenticated, Map.put(tokens, :current_user, current_login_user(user))}}
+            {:ok, {:authenticated, tokens}}
           end
       end
     else
@@ -361,9 +361,7 @@ defmodule KeystonePhoenix.Auth do
           {:error, :mfa_enrollment_required}
 
         _ ->
-          with {:ok, tokens} <- issue_pair(user, false, client_id) do
-            {:ok, Map.put(tokens, :current_user, current_login_user(user))}
-          end
+          issue_pair(user, false, client_id)
       end
     else
       {:error, reason} -> {:error, reason}
@@ -380,7 +378,7 @@ defmodule KeystonePhoenix.Auth do
     with {:ok, user} <- User.get_user(user_id),
          true <- user.status == 1,
          {:ok, tokens} <- issue_pair(user, false, client_id, "AAL2", ["webauthn"]) do
-      {:ok, Map.put(tokens, :current_user, current_login_user(user))}
+      {:ok, tokens}
     else
       false -> {:error, :invalid_credentials}
       {:error, reason} -> {:error, reason}
@@ -461,15 +459,12 @@ defmodule KeystonePhoenix.Auth do
   @doc "Builds the frontend-compatible current login user payload."
   @spec current_login_user(map()) :: map()
   def current_login_user(user) do
-    {role_key, roles, permissions} = LoginAuthorization.role_permissions(user)
-
-    %{
-      "userInfo" => User.user_to_map_with_relations(user, user),
-      "roleKey" => role_key,
-      "roles" => roles,
-      "permissions" => permissions
-    }
+    {:ok, payload} = LoginAuthorization.current_login_user_result(user)
+    payload
   end
+
+  @doc "保留完整登录资料读取的授权与普通存储故障。"
+  def current_login_user_result(user), do: LoginAuthorization.current_login_user_result(user)
 
   @doc "生成 LiveView 身份校验所需字段，避免读取岗位、部门等展示关联。"
   def current_login_authorization(user),
@@ -481,7 +476,8 @@ defmodule KeystonePhoenix.Auth do
   defp issue_pair(user, force_login, client_id, authentication_level, amr) do
     session_id = Session.new_session_id()
 
-    with {:ok, refresh} <-
+    with {:ok, current_user} <- current_login_user_result(user),
+         {:ok, refresh} <-
            Token.issue_with_amr(
              user,
              Token.refresh_type(),
@@ -512,15 +508,21 @@ defmodule KeystonePhoenix.Auth do
              client_id,
              refresh.token
            ) do
-      issue_access_pair(refresh, access, session_id, client_id)
+      issue_access_pair(refresh, access, session_id, client_id, current_user)
     else
-      {:error, :already_logged_in} -> {:error, :already_logged_in}
-      {:error, {:token_configuration, _reason}} -> {:error, :token_configuration}
-      {:error, :unavailable} -> {:error, :unavailable}
+      {:error, :already_logged_in} ->
+        {:error, :already_logged_in}
+
+      {:error, {:token_configuration, _reason}} ->
+        {:error, :token_configuration}
+
+      {:error, reason}
+      when reason in [:unavailable, :authorization_unavailable, :service_unavailable] ->
+        {:error, :unavailable}
     end
   end
 
-  defp issue_access_pair(refresh, access, session_id, client_id) do
+  defp issue_access_pair(refresh, access, session_id, client_id, current_user) do
     {:ok,
      %{
        token: access.token,
@@ -530,7 +532,8 @@ defmodule KeystonePhoenix.Auth do
        refresh_jti: refresh.jti,
        access_token_id: access.jti,
        session_id: session_id,
-       client_id: client_id
+       client_id: client_id,
+       current_user: current_user
      }}
   end
 

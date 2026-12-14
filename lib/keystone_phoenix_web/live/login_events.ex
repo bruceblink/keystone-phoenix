@@ -54,21 +54,17 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
   end
 
   defp restore_existing_session(socket, refresh_token) do
-    case BrowserSession.restore(refresh_token) do
-      {:ok, %{user: user, token: token}} ->
-        tokens = %{
-          current_user: Auth.current_login_user(user),
-          token: token,
-          refresh_token: refresh_token
-        }
-
-        {:ok, assign_authenticated_session(socket, user.username, tokens)}
-
-      {:error, :unavailable} ->
-        {:ok, assign(socket, login_error: "认证会话暂不可用，请刷新后重试")}
+    with {:ok, %{user: user, token: token}} <- BrowserSession.restore(refresh_token),
+         {:ok, current_user} <- Auth.current_login_user_result(user) do
+      tokens = %{current_user: current_user, token: token, refresh_token: refresh_token}
+      {:ok, assign_authenticated_session(socket, user.username, tokens)}
+    else
+      {:error, reason}
+      when reason in [:unavailable, :authorization_unavailable, :service_unavailable] ->
+        {:ok, Authentication.unavailable_socket(socket)}
 
       {:error, :invalid_refresh_token} ->
-        {:ok, socket}
+        {:ok, assign(socket, restoring_session: false)}
     end
   end
 
@@ -399,6 +395,16 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
     current_user = Map.get(tokens.current_user, "userInfo", tokens.current_user)
     permissions = Map.get(tokens.current_user, "permissions", [])
 
+    case Authentication.context_result(current_user, permissions) do
+      {:ok, auth_context} ->
+        assign_session(socket, username, tokens, current_user, permissions, auth_context)
+
+      {:error, :authorization_unavailable} ->
+        Authentication.unavailable_socket(socket)
+    end
+  end
+
+  defp assign_session(socket, username, tokens, current_user, permissions, auth_context) do
     admin? = Authz.admin?(Map.put(current_user, :permissions, permissions))
 
     dashboard = AdminSupport.load_dashboard_for_permissions(current_user, permissions)
@@ -438,7 +444,7 @@ defmodule KeystonePhoenixWeb.Live.LoginEvents do
       current_user: current_user,
       permissions: permissions,
       role_scope_allowed: role_scope_allowed,
-      auth_context: Authentication.context(current_user, permissions),
+      auth_context: auth_context,
       pending_admin_jobs: %{},
       panel_access: panel_access,
       read_only: not admin?,
