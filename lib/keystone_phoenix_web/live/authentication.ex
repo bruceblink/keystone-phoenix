@@ -7,10 +7,11 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
 
   alias KeystonePhoenix.Auth
   alias KeystonePhoenix.Auth.BrowserSession
+  alias KeystonePhoenix.Auth.LoginAuthorization
   alias KeystonePhoenix.Auth.Mfa.RecentAuthentication
   alias KeystonePhoenix.Auth.Captcha
   alias KeystonePhoenix.Role
-  alias KeystonePhoenix.User.RoleMembership
+  alias KeystonePhoenix.User.RoleResolution
   alias KeystonePhoenixWeb.Live.LoginState
 
   @public_events ~w(login force-login cancel-force-login verify-login-mfa cancel-login-mfa refresh-captcha logout change-initial-password cancel-initial-password)
@@ -131,12 +132,29 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
 
   @doc "Captures permission and data-scope fields; display-only profile changes remain valid."
   def context(user, permissions) do
-    %{
-      user: Map.take(user, ~w(userId roleId deptId)),
-      roles: role_codes(user),
-      permissions: Enum.sort(permissions),
-      role_policies: role_contexts(user)
-    }
+    case context_result(user, permissions) do
+      {:ok, snapshot} -> snapshot
+      {:error, :authorization_unavailable} -> raise RoleResolution.UnavailableError
+    end
+  end
+
+  @doc "A failed policy read is not a changed or empty authorization snapshot."
+  def context_result(user, permissions) do
+    {:ok,
+     %{
+       user: Map.take(user, ~w(userId roleId deptId)),
+       roles: role_codes(user),
+       permissions: Enum.sort(permissions),
+       role_policies: role_contexts(user)
+     }}
+  rescue
+    _error in [
+      RoleResolution.UnavailableError,
+      DBConnection.ConnectionError,
+      DBConnection.OwnershipError,
+      Postgrex.Error
+    ] ->
+      {:error, :authorization_unavailable}
   end
 
   def refresh_captcha(socket) do
@@ -172,9 +190,9 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
 
   defp authenticate(socket) do
     with {:ok, %{user: user, access_token: access_token}} <- authenticated_user(socket),
-         current <- Auth.current_login_authorization(user),
-         true <-
-           context(current["userInfo"], current["permissions"]) == socket.assigns.auth_context do
+         {:ok, current} <- LoginAuthorization.current_login_authorization_result(user),
+         {:ok, snapshot} <- context_result(current["userInfo"], current["permissions"]),
+         true <- snapshot == socket.assigns.auth_context do
       # 同步用户表中的最新基础字段，保留关联显示名称以避免认证依赖展示表查询。
       current_user = Map.merge(socket.assigns.current_user, current["userInfo"])
       {:cont, assign(socket, current_user: current_user, access_token: access_token)}
@@ -246,11 +264,7 @@ defmodule KeystonePhoenixWeb.Live.Authentication do
   # 关联表是多角色策略的来源；无关联记录时保留旧 role_id 的兼容语义。
   # 按 UUID 排序并保留缺失角色的 ID，使结果不受数据库返回顺序影响。
   defp role_contexts(user) do
-    role_ids =
-      case RoleMembership.list_role_ids_for_user(user["userId"]) do
-        [] -> List.wrap(user["roleId"])
-        ids -> ids
-      end
+    role_ids = RoleResolution.resolve!(Map.take(user, ~w(userId roleId)))
 
     policies =
       role_ids
