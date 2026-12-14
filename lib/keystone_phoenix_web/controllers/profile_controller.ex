@@ -39,7 +39,10 @@ defmodule KeystonePhoenixWeb.ProfileController do
         render_error(conn, :data_scope_denied)
 
       {:error, :authorization_unavailable} ->
-        render_error(conn, :unavailable)
+        render_error(conn, :authorization_unavailable)
+
+      {:error, :service_unavailable} ->
+        render_error(conn, :service_unavailable)
 
       {:error, :authorization_required} ->
         render_error(conn, :permission_denied)
