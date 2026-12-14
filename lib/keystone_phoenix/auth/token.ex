@@ -412,13 +412,34 @@ defmodule KeystonePhoenix.Auth.Token do
 
   defp generated_private_jwk do
     case :persistent_term.get(@key_cache_key, nil) do
-      {:generated, jwk} ->
-        jwk
+      {:generated, jwk} -> jwk
+      _ -> initialize_generated_private_jwk()
+    end
+  end
 
-      _ ->
-        jwk = JOSE.JWK.generate_key({:rsa, 2048})
-        :persistent_term.put(@key_cache_key, {:generated, jwk})
-        jwk
+  # Development/test keys are node-local. Serialize only cold initialization,
+  # with a second cache read while holding the lock; warm signing stays lock-free.
+  defp initialize_generated_private_jwk do
+    result =
+      :global.trans(
+        {@key_cache_key, self()},
+        fn ->
+          case :persistent_term.get(@key_cache_key, nil) do
+            {:generated, jwk} ->
+              jwk
+
+            _ ->
+              jwk = JOSE.JWK.generate_key({:rsa, 2048})
+              :persistent_term.put(@key_cache_key, {:generated, jwk})
+              jwk
+          end
+        end,
+        [node()]
+      )
+
+    case result do
+      :aborted -> raise "node-local JWT key initialization unavailable"
+      jwk -> jwk
     end
   end
 
