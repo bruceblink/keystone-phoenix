@@ -58,7 +58,8 @@ defmodule KeystonePhoenix.Auth do
                candidate.user_id,
                plaintext_password,
                force_login,
-               client_id
+               client_id,
+               :api
              )
            end) do
       case result do
@@ -139,7 +140,16 @@ defmodule KeystonePhoenix.Auth do
   @doc "Completes a login MFA challenge and creates the authenticated session."
   @spec complete_mfa_login(String.t(), String.t(), String.t(), String.t(), boolean(), tuple()) ::
           {:ok, map()} | {:error, atom()}
-  def complete_mfa_login(username, challenge_id, client_id, code, force_login, ip_address) do
+  def complete_mfa_login(
+        username,
+        challenge_id,
+        client_id,
+        code,
+        force_login,
+        ip_address,
+        mode \\ :api
+      )
+      when mode in [:api, :liveview] do
     with {:ok, user} <- User.get_user_by_username(username),
          true <- user.status == 1,
          {:ok, result} <-
@@ -147,9 +157,16 @@ defmodule KeystonePhoenix.Auth do
              with {:ok, verification} <-
                     Mfa.verify_login(user.user_id, challenge_id, client_id, code, ip_address),
                   {:ok, tokens} <-
-                    issue_pair(user, force_login, client_id, verification.assurance, [
-                      verification.amr
-                    ]),
+                    issue_pair(
+                      user,
+                      force_login,
+                      client_id,
+                      verification.assurance,
+                      [
+                        verification.amr
+                      ],
+                      mode
+                    ),
                   :ok <-
                     SessionAccess.mark_mfa_verified(
                       user.user_id,
@@ -273,7 +290,7 @@ defmodule KeystonePhoenix.Auth do
   def rotate_mfa_recovery_codes(_user, _current_password),
     do: {:error, :invalid_credentials}
 
-  defp authenticate_api_login(user_id, plaintext_password, force_login, client_id) do
+  defp authenticate_api_login(user_id, plaintext_password, force_login, client_id, mode) do
     with {:ok, user} <- User.get_user(user_id),
          true <- user.status == 1,
          true <- Bcrypt.verify_pass(plaintext_password, user.password || ""),
@@ -288,7 +305,7 @@ defmodule KeystonePhoenix.Auth do
           {:error, :mfa_enrollment_required}
 
         _ ->
-          with {:ok, tokens} <- issue_pair(user, force_login, client_id) do
+          with {:ok, tokens} <- issue_pair(user, force_login, client_id, "AAL1", nil, mode) do
             {:ok, {:authenticated, tokens}}
           end
       end
@@ -310,14 +327,15 @@ defmodule KeystonePhoenix.Auth do
   @doc "Authenticates a password already received over a LiveView session."
   @spec login_plaintext(String.t(), String.t(), boolean()) ::
           {:ok, map()} | {:mfa_required, map()} | {:error, atom()}
-  def login_plaintext(username, password, force_login \\ false)
+  def login_plaintext(username, password, force_login \\ false, mode \\ :api)
 
-  def login_plaintext(username, password, force_login)
-      when is_binary(username) and is_binary(password) and is_boolean(force_login) do
+  def login_plaintext(username, password, force_login, mode)
+      when is_binary(username) and is_binary(password) and is_boolean(force_login) and
+             mode in [:api, :liveview] do
     with {:ok, candidate} <- User.get_user_by_username(username),
          {:ok, result} <-
            Session.with_user_lock(candidate.user_id, fn ->
-             authenticate_api_login(candidate.user_id, password, force_login, "web")
+             authenticate_api_login(candidate.user_id, password, force_login, "web", mode)
            end) do
       case result do
         {:mfa_required, challenge} ->
@@ -344,7 +362,8 @@ defmodule KeystonePhoenix.Auth do
     end
   end
 
-  def login_plaintext(_username, _password, _force_login), do: {:error, :invalid_credentials}
+  def login_plaintext(_username, _password, _force_login, _mode),
+    do: {:error, :invalid_credentials}
 
   @doc "使用已经验证的 OIDC 用户主体创建本地会话。"
   @spec login_oidc_user(map(), String.t()) ::
@@ -473,10 +492,10 @@ defmodule KeystonePhoenix.Auth do
   defp issue_pair(user, force_login, client_id),
     do: issue_pair(user, force_login, client_id, "AAL1", nil)
 
-  defp issue_pair(user, force_login, client_id, authentication_level, amr) do
+  defp issue_pair(user, force_login, client_id, authentication_level, amr, mode \\ :api) do
     session_id = Session.new_session_id()
 
-    with {:ok, current_user} <- current_login_user_result(user),
+    with {:ok, projection} <- LoginAuthorization.prepare_session(user, mode),
          {:ok, refresh} <-
            Token.issue_with_amr(
              user,
@@ -508,7 +527,7 @@ defmodule KeystonePhoenix.Auth do
              client_id,
              refresh.token
            ) do
-      issue_access_pair(refresh, access, session_id, client_id, current_user)
+      issue_access_pair(refresh, access, session_id, client_id, projection)
     else
       {:error, :already_logged_in} ->
         {:error, :already_logged_in}
@@ -522,9 +541,9 @@ defmodule KeystonePhoenix.Auth do
     end
   end
 
-  defp issue_access_pair(refresh, access, session_id, client_id, current_user) do
+  defp issue_access_pair(refresh, access, session_id, client_id, projection) do
     {:ok,
-     %{
+     Map.merge(projection, %{
        token: access.token,
        refresh_token: refresh.token,
        expires_in: access.expires_in,
@@ -532,9 +551,8 @@ defmodule KeystonePhoenix.Auth do
        refresh_jti: refresh.jti,
        access_token_id: access.jti,
        session_id: session_id,
-       client_id: client_id,
-       current_user: current_user
-     }}
+       client_id: client_id
+     })}
   end
 
   defp issue_pair_for_session(user, session) do

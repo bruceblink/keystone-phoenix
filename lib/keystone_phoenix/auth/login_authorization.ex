@@ -1,6 +1,7 @@
 defmodule KeystonePhoenix.Auth.LoginAuthorization do
   @moduledoc "计算登录角色与权限，并提供 LiveView 校验所需的最小身份字段。"
 
+  alias KeystonePhoenix.Auth.AuthorizationSnapshot
   alias KeystonePhoenix.Menu.RoleAccess
   alias KeystonePhoenix.Role
   alias KeystonePhoenix.User
@@ -48,6 +49,23 @@ defmodule KeystonePhoenix.Auth.LoginAuthorization do
          "roles" => roles,
          "permissions" => permissions
        }}
+    end
+  end
+
+  @doc "Prepares the login projection and optional LiveView authorization snapshot."
+  def prepare_session(user, mode) when mode in [:api, :liveview] do
+    with {:ok, payload} <- current_login_user_result(user),
+         {:ok, context} <- prepare_context(payload, mode) do
+      {:ok, Map.put(context, :current_user, payload)}
+    end
+  end
+
+  defp prepare_context(_payload, :api), do: {:ok, %{}}
+
+  defp prepare_context(payload, :liveview) do
+    with {:ok, snapshot} <-
+           AuthorizationSnapshot.read(payload["userInfo"], payload["permissions"]) do
+      {:ok, %{auth_context: snapshot}}
     end
   end
 
