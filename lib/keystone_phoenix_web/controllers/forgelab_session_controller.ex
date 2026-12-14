@@ -39,19 +39,14 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
         refreshed_message(conn, refresh_token, target_origin)
 
       _ ->
-        {:ok, conn,
-         %{
-           "type" => @message_type,
-           "authenticated" => false,
-           "status" => "signed_out",
-           "targetOrigin" => target_origin
-         }}
+        {:ok, conn, unauthenticated_message(target_origin, "signed_out")}
     end
   end
 
   defp refreshed_message(conn, refresh_token, target_origin) do
     # ForgeLab 与管理台共用浏览器会话，回调只签发短期访问令牌。
-    with {:ok, %{user: user, token: token}} <- BrowserSession.restore(refresh_token) do
+    with {:ok, %{user: user, token: token}} <- BrowserSession.restore(refresh_token),
+         {:ok, access} <- Access.for_user(user) do
       {:ok, conn,
        %{
          "type" => @message_type,
@@ -59,19 +54,34 @@ defmodule KeystonePhoenixWeb.ForgeLabSessionController do
          "status" => "authenticated",
          "targetOrigin" => target_origin,
          "accessToken" => token,
-         "access" => Access.for_user(user)
+         "access" => access
        }}
     else
-      _ ->
-        {:ok, conn,
-         %{
-           "type" => @message_type,
-           "authenticated" => false,
-           "status" => "signed_out",
-           "targetOrigin" => target_origin
-         }}
+      {:error, :invalid_refresh_token} ->
+        {:ok, conn, unauthenticated_message(target_origin, "signed_out")}
+
+      {:error, :authorization_unavailable} ->
+        {:ok, conn, failure_message(target_origin, "unavailable", "authorization_unavailable")}
+
+      {:error, :permission_denied} ->
+        {:ok, conn, failure_message(target_origin, "denied", "permission_denied")}
+
+      {:error, :unavailable} ->
+        {:ok, conn, failure_message(target_origin, "unavailable", "service_unavailable")}
     end
   end
+
+  defp unauthenticated_message(target_origin, status) do
+    %{
+      "type" => @message_type,
+      "authenticated" => false,
+      "status" => status,
+      "targetOrigin" => target_origin
+    }
+  end
+
+  defp failure_message(target_origin, status, code),
+    do: Map.put(unauthenticated_message(target_origin, status), "errorCode", code)
 
   defp render_bridge(conn, target_origin, message) do
     payload = Jason.encode!(message)

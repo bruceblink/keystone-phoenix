@@ -2,13 +2,27 @@ defmodule KeystonePhoenix.ForgeLab.Access do
   @moduledoc "计算 ForgeLab 当前登录用户的角色、计划和实验能力。"
 
   alias KeystonePhoenix.Auth.LoginAuthorization
-  alias KeystonePhoenix.Authz
+  alias KeystonePhoenix.Authz.Principal
 
   @doc "返回由 Keystone 当前权限表计算出的 ForgeLab 访问结果。"
-  @spec for_user(map()) :: map()
+  @spec for_user(map()) ::
+          {:ok, map()} | {:error, :permission_denied | :authorization_unavailable}
   def for_user(user) when is_map(user) do
-    {_preferred_role, roles, permissions} = LoginAuthorization.role_permissions(user)
-    administrator? = Authz.admin?(user) or "forgelab:admin" in permissions
+    if Principal.api_key?(user) do
+      {:error, :permission_denied}
+    else
+      with {:ok, {_preferred_role, roles, permissions}} <-
+             LoginAuthorization.role_permissions_result(user) do
+        {:ok, access(user, roles, permissions)}
+      end
+    end
+  end
+
+  # Derive all capabilities from the same fresh, enabled-role permission union.
+  # A second boolean authorization read could hide a storage failure or reuse
+  # a stale policy-cache entry.
+  defp access(user, roles, permissions) do
+    administrator? = "permission:manage" in permissions or "forgelab:admin" in permissions
     premium? = "forgelab:premium" in permissions
 
     %{
